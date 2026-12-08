@@ -1,0 +1,201 @@
+"use client";
+// IndexedDB storage. Everything lives only in this browser — there is no server.
+// One receipt row holds its items embedded (unlike the Android app's two SQL tables),
+// which is simpler for a document-style store and does not change what a backup contains.
+import { openDB, IDBPDatabase, DBSchema } from "idb";
+import { Text3 } from "../core/lang";
+import { Settings, defaultSettings, Head, FieldDef, Receipt, ReceiptWithItems } from "./types";
+
+interface Schema extends DBSchema {
+  kv: { key: string; value: unknown };
+  heads: { key: number; value: Head };
+  fields: { key: number; value: FieldDef };
+  receipts: { key: number; value: ReceiptWithItems; indexes: { fy: string; phone: string } };
+}
+
+const DB_NAME = "mandir-receipt";
+const DB_VERSION = 1;
+
+let dbPromise: Promise<IDBPDatabase<Schema>> | null = null;
+
+function getDb(): Promise<IDBPDatabase<Schema>> {
+  if (!dbPromise) {
+    dbPromise = openDB<Schema>(DB_NAME, DB_VERSION, {
+      upgrade(db) {
+        db.createObjectStore("kv");
+        db.createObjectStore("heads", { keyPath: "id", autoIncrement: true });
+        db.createObjectStore("fields", { keyPath: "id", autoIncrement: true });
+        const receipts = db.createObjectStore("receipts", { keyPath: "receipt.id", autoIncrement: false });
+        receipts.createIndex("fy", "receipt.fy");
+        receipts.createIndex("phone", "receipt.phone");
+      },
+    });
+  }
+  return dbPromise;
+}
+
+// ---- Settings (one row) ----
+
+function settingsFromJson(o: Record<string, unknown> | null): Settings {
+  const d = defaultSettings();
+  if (!o) return d;
+  const text = (key: string, fallback: Text3): Text3 =>
+    o[key] && typeof o[key] === "object" ? Text3.fromJSON(o[key]) : fallback;
+  return {
+    setupDone: Boolean(o.setupDone),
+    mandirName: text("mandirName", d.mandirName),
+    greeting: text("greeting", d.greeting),
+    address: text("address", d.address),
+    footer: text("footer", d.footer),
+    prefix: typeof o.prefix === "string" ? o.prefix : d.prefix,
+    floorFy: typeof o.floorFy === "string" ? o.floorFy : "",
+    floor: typeof o.floor === "number" ? o.floor : 1,
+    message: text("message", d.message),
+    showPhoto: o.showPhoto !== undefined ? Boolean(o.showPhoto) : true,
+    showWords: o.showWords !== undefined ? Boolean(o.showWords) : true,
+    showAddress: o.showAddress !== undefined ? Boolean(o.showAddress) : true,
+    showSignature: o.showSignature !== undefined ? Boolean(o.showSignature) : true,
+    paperA6: Boolean(o.paperA6),
+    uiLang: o.uiLang === "bn" || o.uiLang === "en" ? o.uiLang : "hi",
+    lastBackupAt: typeof o.lastBackupAt === "number" ? o.lastBackupAt : 0,
+    logoDataUrl: typeof o.logoDataUrl === "string" ? o.logoDataUrl : "",
+    signatureDataUrl: typeof o.signatureDataUrl === "string" ? o.signatureDataUrl : "",
+  };
+}
+
+export async function loadSettings(): Promise<Settings> {
+  const db = await getDb();
+  const raw = await db.get("kv", "settings");
+  return settingsFromJson((raw as Record<string, unknown>) ?? null);
+}
+
+export async function saveSettings(s: Settings): Promise<void> {
+  const db = await getDb();
+  await db.put("kv", JSON.parse(JSON.stringify(s)), "settings");
+}
+
+// ---- Heads ----
+
+export async function listHeads(): Promise<Head[]> {
+  const db = await getDb();
+  const all = await db.getAll("heads");
+  return all.sort((a, b) => a.sort - b.sort || a.id - b.id);
+}
+
+export async function saveHead(h: Head): Promise<number> {
+  const db = await getDb();
+  return (await db.put("heads", h)) as number;
+}
+
+export async function deleteHeadRow(id: number): Promise<void> {
+  const db = await getDb();
+  await db.delete("heads", id);
+}
+
+// ---- Fields ----
+
+export async function listFields(): Promise<FieldDef[]> {
+  const db = await getDb();
+  const all = await db.getAll("fields");
+  return all.sort((a, b) => a.sort - b.sort || a.id - b.id);
+}
+
+export async function saveField(f: FieldDef): Promise<number> {
+  const db = await getDb();
+  return (await db.put("fields", f)) as number;
+}
+
+export async function deleteFieldRow(id: number): Promise<void> {
+  const db = await getDb();
+  await db.delete("fields", id);
+}
+
+// ---- Receipts ----
+
+export async function listReceipts(): Promise<ReceiptWithItems[]> {
+  const db = await getDb();
+  const all = await db.getAll("receipts");
+  return all.sort((a, b) => b.receipt.id - a.receipt.id);
+}
+
+export async function getReceipt(id: number): Promise<ReceiptWithItems | undefined> {
+  const db = await getDb();
+  return db.get("receipts", id);
+}
+
+export async function putReceipt(row: ReceiptWithItems): Promise<void> {
+  const db = await getDb();
+  await db.put("receipts", row);
+}
+
+export async function maxSeqForFy(fy: string): Promise<number | null> {
+  const db = await getDb();
+  const all = await db.getAllFromIndex("receipts", "fy", fy);
+  if (all.length === 0) return null;
+  return Math.max(...all.map((r) => r.receipt.seq));
+}
+
+/** Gives a never-used primary key for a new receipt (IndexedDB autoIncrement does not work with a nested keyPath). */
+export async function nextReceiptId(): Promise<number> {
+  const db = await getDb();
+  const all = await db.getAllKeys("receipts");
+  return all.length === 0 ? 1 : Math.max(...(all as number[])) + 1;
+}
+
+// ---- Full-data export/import (backup) ----
+
+export interface BackupData {
+  version: number;
+  settings: Settings;
+  heads: Head[];
+  fields: FieldDef[];
+  receipts: ReceiptWithItems[];
+}
+
+export async function exportAll(): Promise<BackupData> {
+  const db = await getDb();
+  const [settings, heads, fields, receipts] = await Promise.all([
+    loadSettings(),
+    db.getAll("heads"),
+    db.getAll("fields"),
+    db.getAll("receipts"),
+  ]);
+  return { version: 1, settings, heads, fields, receipts };
+}
+
+/** Replaces ALL local data with the backup. Used by Restore. */
+export async function importAll(data: BackupData): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction(["kv", "heads", "fields", "receipts"], "readwrite");
+  await Promise.all([
+    tx.objectStore("kv").clear(),
+    tx.objectStore("heads").clear(),
+    tx.objectStore("fields").clear(),
+    tx.objectStore("receipts").clear(),
+  ]);
+  const settings = settingsFromJson(data.settings as unknown as Record<string, unknown>);
+  await tx.objectStore("kv").put(JSON.parse(JSON.stringify(settings)), "settings");
+  for (const h of data.heads ?? []) await tx.objectStore("heads").put(h);
+  for (const f of data.fields ?? []) await tx.objectStore("fields").put(f);
+  for (const r of data.receipts ?? []) {
+    const row: ReceiptWithItems = {
+      receipt: { ...r.receipt, lang: r.receipt.lang === "bn" || r.receipt.lang === "en" ? r.receipt.lang : "hi" },
+      items: r.items,
+    };
+    await tx.objectStore("receipts").put(row);
+  }
+  await tx.done;
+}
+
+/** First-run defaults: the standard four donation heads and no custom fields. */
+export async function ensureSeedData(): Promise<void> {
+  const heads = await listHeads();
+  if (heads.length > 0) return;
+  const db = await getDb();
+  const seed: Omit<Head, "id">[] = [
+    { nameHi: "प्रणामी", nameBn: "প্রণামী", nameEn: "Pranami", sort: 0, active: true, quickAmounts: "" },
+    { nameHi: "दक्षिणा", nameBn: "দক্ষিণা", nameEn: "Dakshina", sort: 1, active: true, quickAmounts: "" },
+    { nameHi: "आनंद बाज़ार", nameBn: "আনন্দ বাজার", nameEn: "Ananda Bazar", sort: 2, active: true, quickAmounts: "" },
+  ];
+  for (const h of seed) await db.add("heads", h as Head);
+}
