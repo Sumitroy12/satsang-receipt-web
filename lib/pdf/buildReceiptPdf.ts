@@ -61,8 +61,14 @@ export interface BuildPdfOptions {
   counterfoil: boolean;
 }
 
-/** Builds the receipt PDF and returns it as a Blob, ready to download or share. */
-export async function buildReceiptPdf({ data, settings, heads, counterfoil }: BuildPdfOptions): Promise<Blob> {
+export interface BuiltReceipt {
+  pdfBlob: Blob;
+  /** The same page as a PNG data URL — <img> cannot render a PDF, so the Preview screen uses this. */
+  previewPngUrl: string;
+}
+
+/** Builds the receipt PDF (and a PNG for on-screen preview), ready to download or share. */
+export async function buildReceiptPdf({ data, settings, heads, counterfoil }: BuildPdfOptions): Promise<BuiltReceipt> {
   await loadReceiptFonts();
   const lang = data.receipt.lang;
   const [portrait, signature, hindiTranslations] = await Promise.all([
@@ -115,7 +121,7 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
   const cropXPx = cropped * RASTER_SCALE;
   const imageDataUrl = cropImage(canvas, cropXPx);
   pdf.addImage(imageDataUrl, "PNG", 0, 0, pageWidthPt, pageHeightPt, undefined, "FAST");
-  return pdf.output("blob");
+  return { pdfBlob: pdf.output("blob"), previewPngUrl: imageDataUrl };
 }
 
 /** Crops the left [cropXPx] pixels off the canvas (for the donor copy, which excludes the counterfoil). */

@@ -23,7 +23,7 @@ export default function SentScreen({ id }: { id: number }) {
   async function send() {
     setBusy(true);
     try {
-      const pdfBlob = await buildReceiptPdf({ data: data!, settings, heads, counterfoil: false });
+      const { pdfBlob } = await buildReceiptPdf({ data: data!, settings, heads, counterfoil: false });
       const text = buildMessage(data!.receipt, settings);
       const file = new File([pdfBlob], await filename(""), { type: "application/pdf" });
       if (canShareFiles()) {
@@ -45,7 +45,7 @@ export default function SentScreen({ id }: { id: number }) {
   async function download() {
     setBusy(true);
     try {
-      const pdfBlob = await buildReceiptPdf({ data: data!, settings, heads, counterfoil: false });
+      const { pdfBlob } = await buildReceiptPdf({ data: data!, settings, heads, counterfoil: false });
       downloadFile(pdfBlob, await filename(""));
     } catch (e) {
       console.error(e);

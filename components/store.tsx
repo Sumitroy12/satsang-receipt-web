@@ -56,7 +56,7 @@ interface StoreValue {
 export interface PreviewState {
   input: NewReceiptInput;
   data: ReceiptWithItems;
-  pdfBlob: Blob | null;
+  previewPngUrl: string;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);

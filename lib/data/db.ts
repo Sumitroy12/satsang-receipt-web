@@ -187,15 +187,21 @@ export async function importAll(data: BackupData): Promise<void> {
   await tx.done;
 }
 
-/** First-run defaults: the standard four donation heads and no custom fields. */
+/**
+ * First-run defaults: the standard three donation heads. One readwrite transaction, so two
+ * concurrent calls (e.g. React calling an effect twice) can't both see "empty" and double-insert.
+ */
 export async function ensureSeedData(): Promise<void> {
-  const heads = await listHeads();
-  if (heads.length > 0) return;
   const db = await getDb();
-  const seed: Omit<Head, "id">[] = [
-    { nameHi: "प्रणामी", nameBn: "প্রণামী", nameEn: "Pranami", sort: 0, active: true, quickAmounts: "" },
-    { nameHi: "दक्षिणा", nameBn: "দক্ষিণা", nameEn: "Dakshina", sort: 1, active: true, quickAmounts: "" },
-    { nameHi: "आनंद बाज़ार", nameBn: "আনন্দ বাজার", nameEn: "Ananda Bazar", sort: 2, active: true, quickAmounts: "" },
-  ];
-  for (const h of seed) await db.add("heads", h as Head);
+  const tx = db.transaction("heads", "readwrite");
+  const store = tx.objectStore("heads");
+  if ((await store.count()) === 0) {
+    const seed: Omit<Head, "id">[] = [
+      { nameHi: "प्रणामी", nameBn: "প্রণামী", nameEn: "Pranami", sort: 0, active: true, quickAmounts: "" },
+      { nameHi: "दक्षिणा", nameBn: "দক্ষিণা", nameEn: "Dakshina", sort: 1, active: true, quickAmounts: "" },
+      { nameHi: "आनंद बाज़ार", nameBn: "আনন্দ বাজার", nameEn: "Ananda Bazar", sort: 2, active: true, quickAmounts: "" },
+    ];
+    for (const h of seed) await store.add(h as Head);
+  }
+  await tx.done;
 }

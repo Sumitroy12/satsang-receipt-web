@@ -31,7 +31,8 @@ export default function ReceiptDetail({ id }: { id: number }) {
   }
 
   async function withPdf(counterfoil: boolean) {
-    return buildReceiptPdf({ data: data!, settings, heads, counterfoil });
+    const built = await buildReceiptPdf({ data: data!, settings, heads, counterfoil });
+    return built.pdfBlob;
   }
 
   async function send() {
