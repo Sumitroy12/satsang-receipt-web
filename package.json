@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "idb": "^8.0.4",
     "jspdf": "^4.2.1",
     "next": "16.5.1",
