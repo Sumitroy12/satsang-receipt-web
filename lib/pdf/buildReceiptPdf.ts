@@ -113,11 +113,15 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
   }
 
   // Crop to the donor copy (right part only) when there is no counterfoil, same as Android.
-  const pageWidthPt = settings.paperA6 ? 420 : 595;
+  const pageWidthPt = settings.paperA6 ? 297 : 595;
   const scale = pageWidthPt / (W - cropped);
   const pageHeightPt = height * scale;
 
-  const pdf = new jsPDF({ unit: "pt", format: [pageWidthPt, pageHeightPt] });
+  const pdf = new jsPDF({
+    unit: "pt",
+    format: [pageWidthPt, pageHeightPt],
+    orientation: pageHeightPt >= pageWidthPt ? "portrait" : "landscape",
+  });
   const cropXPx = cropped * RASTER_SCALE;
   const imageDataUrl = cropImage(canvas, cropXPx);
   pdf.addImage(imageDataUrl, "PNG", 0, 0, pageWidthPt, pageHeightPt, undefined, "FAST");
