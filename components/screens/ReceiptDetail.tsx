@@ -42,10 +42,23 @@ export default function ReceiptDetail({ id }: { id: number }) {
     try {
       const pdfBlob = await withPdf(false);
       const text = buildMessage(r, settings);
-      const file = new File([pdfBlob], `${r.receiptNo.replace(/\//g, "-")}-${r.lang}.pdf`, { type: "application/pdf" });
-      if (canShareFiles()) await shareFile(file, text);
+      const fileName = `${r.receiptNo.replace(/\//g, "-")}-${r.lang}.pdf`;
+      const file = new File([pdfBlob], fileName, { type: "application/pdf" });
+
+      // Try Web Share API first (Android Chrome with file sharing)
+      if (canShareFiles()) {
+        await shareFile(file, text);
+      }
+      // If phone exists, open WhatsApp deeplink + download PDF for manual attach
+      else if (r.phone) {
+        downloadFile(pdfBlob, fileName);
+        const phoneDigits = r.phone.replace(/\D/g, ""); // ponytail: strip non-digits
+        const waUrl = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(text)}`;
+        window.open(waUrl, "_blank");
+      }
+      // Fallback: download only
       else {
-        downloadFile(pdfBlob, file.name);
+        downloadFile(pdfBlob, fileName);
         setMessage(Str.whatsappMissingAttach);
       }
     } catch (e) {
