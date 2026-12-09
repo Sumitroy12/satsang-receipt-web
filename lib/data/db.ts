@@ -60,6 +60,7 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
     lastBackupAt: typeof o.lastBackupAt === "number" ? o.lastBackupAt : 0,
     logoDataUrl: typeof o.logoDataUrl === "string" ? o.logoDataUrl : "",
     signatureDataUrl: typeof o.signatureDataUrl === "string" ? o.signatureDataUrl : "",
+    devPinHash: typeof o.devPinHash === "string" ? o.devPinHash : "",
   };
 }
 

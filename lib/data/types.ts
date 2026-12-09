@@ -145,6 +145,8 @@ export interface Settings {
   logoDataUrl: string;
   /** Data URL of the uploaded signature image. */
   signatureDataUrl: string;
+  /** SHA-256 of the PIN that gates Restore. Empty = still the first-run default (see lib/ui/devPin.ts). */
+  devPinHash: string;
 }
 
 export function defaultSettings(): Settings {
@@ -167,6 +169,7 @@ export function defaultSettings(): Settings {
     lastBackupAt: 0,
     logoDataUrl: "",
     signatureDataUrl: "",
+    devPinHash: "",
   };
 }
 
