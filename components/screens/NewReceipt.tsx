@@ -32,7 +32,7 @@ export default function NewReceiptScreen() {
     setBusy(true);
     try {
       const data = await previewReceipt(result.receipt);
-      const { previewPngUrl } = await buildReceiptPdf({ data, settings, heads, counterfoil: false });
+      const { previewPngUrl } = await buildReceiptPdf({ data, settings, heads, counterfoil: true });
       setPreview({ input: result.receipt, data, previewPngUrl });
       go({ kind: "preview" });
     } catch (e) {

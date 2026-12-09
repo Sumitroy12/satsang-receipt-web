@@ -23,7 +23,7 @@ export default function PreviewScreen() {
     try {
       const input = { ...preview!.input, lang: l };
       const data = await previewReceipt(input);
-      const { previewPngUrl } = await buildReceiptPdf({ data, settings, heads, counterfoil: false });
+      const { previewPngUrl } = await buildReceiptPdf({ data, settings, heads, counterfoil: true });
       setPreview({ input, data, previewPngUrl });
       setDraft((d) => ({ ...d, lang: l }));
     } catch (e) {
