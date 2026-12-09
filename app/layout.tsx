@@ -5,6 +5,16 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "मंदिर रसीद — Mandir Receipt",
   description: "Donation receipts for Satsang Sri Mandir. Works offline, nothing leaves your device.",
+  manifest: "manifest.json",
+  icons: {
+    icon: ["icons/icon-192.png", "icons/icon-512.png"],
+    apple: "icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "मंदिर रसीद",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {

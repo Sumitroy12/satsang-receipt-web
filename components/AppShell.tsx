@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { StoreProvider, useStore } from "./store";
 import BottomNav from "./ui/BottomNav";
 import Toast from "./ui/Toast";
@@ -64,7 +65,16 @@ function ShellBody() {
   );
 }
 
+function useRegisterServiceWorker() {
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    navigator.serviceWorker.register(`${base}/sw.js`, { scope: `${base}/` }).catch((e) => console.warn("sw register failed", e));
+  }, []);
+}
+
 export default function AppShell() {
+  useRegisterServiceWorker();
   return (
     <StoreProvider>
       <ShellBody />
