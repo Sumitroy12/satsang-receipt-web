@@ -3,6 +3,7 @@ import { useState } from "react";
 import { saveHead } from "../../lib/data/db";
 import { Head } from "../../lib/data/types";
 import { Str } from "../../lib/ui/strings";
+import Icon from "../ui/Icon";
 import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
 import Sheet from "../ui/Sheet";
@@ -53,6 +54,7 @@ export default function HeadsScreen() {
           ))}
         </div>
         <button className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
+          <Icon name="plus" size={18} />
           {Str.addNew.get(lang)}
         </button>
       </div>

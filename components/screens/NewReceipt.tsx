@@ -8,6 +8,7 @@ import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
 import { formHeads, totalPaise, validateDraft } from "../../lib/ui/draft";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
+import Icon from "../ui/Icon";
 import SimpleHeader from "../ui/SimpleHeader";
 
 function toDateInput(d: Date): string {
@@ -146,7 +147,8 @@ export default function NewReceiptScreen() {
         </div>
 
         <button className="btn btn-primary" disabled={saving || busy} onClick={onPreview}>
-          {saving ? <span className="spinner" /> : Str.preview.get(lang)}
+          {saving ? <span className="spinner" /> : <Icon name="receipt" size={18} />}
+          {!saving && Str.preview.get(lang)}
         </button>
       </div>
     </>

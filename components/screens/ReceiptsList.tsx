@@ -36,17 +36,21 @@ export default function ReceiptsList() {
             </button>
           ))}
         </div>
-        <div className="card">
+        <div className="card" style={{ padding: filtered.length ? "4px 18px" : 18 }}>
           {filtered.length === 0 && <div className="hint">{Str.noReceipts.get(lang)}</div>}
           {filtered.map((r) => (
             <div key={r.receipt.id} className="receipt-item" onClick={() => go({ kind: "detail", id: r.receipt.id })}>
-              <div>
+              <div className="receipt-avatar">{r.receipt.donorName.trim().slice(0, 1).toUpperCase() || "?"}</div>
+              <div className="details">
                 <div>{r.receipt.donorName}</div>
                 <div className="meta">{r.receipt.receiptNo}</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="amount">{formatMoney(r.receipt.amountPaise)}</div>
-                <span className={`meta ${statusClass(r.receipt)}`}>{statusLabel(r.receipt, lang)}</span>
+                <span className={`meta ${statusClass(r.receipt)}`}>
+                  <span className="status-dot" />
+                  {statusLabel(r.receipt, lang)}
+                </span>
               </div>
             </div>
           ))}

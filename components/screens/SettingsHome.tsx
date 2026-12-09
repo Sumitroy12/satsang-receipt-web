@@ -7,6 +7,7 @@ import { downloadFile } from "../../lib/share/sharing";
 import { downloadTranslationModel, onTranslationProgress } from "../../lib/pdf/translate";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
+import Icon, { IconName } from "../ui/Icon";
 import SimpleHeader from "../ui/SimpleHeader";
 
 export default function SettingsHome() {
@@ -75,9 +76,11 @@ export default function SettingsHome() {
           </div>
         </div>
 
-        <NavRow label={Str.mandirDesign.get(lang)} onClick={() => go({ kind: "design" })} />
-        <NavRow label={Str.headsManage.get(lang)} hint={Str.headsManage.get(lang)} onClick={() => go({ kind: "heads" })} />
-        <NavRow label={Str.fieldsManage.get(lang)} hint={Str.fieldsHint.get(lang)} onClick={() => go({ kind: "fields" })} />
+        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <NavRow icon="print" label={Str.mandirDesign.get(lang)} onClick={() => go({ kind: "design" })} />
+          <NavRow icon="receipt" label={Str.heads.get(lang)} hint={Str.headsManage.get(lang)} onClick={() => go({ kind: "heads" })} />
+          <NavRow icon="edit" label={Str.fieldsManage.get(lang)} hint={Str.fieldsHint.get(lang)} onClick={() => go({ kind: "fields" })} isLast />
+        </div>
 
         <div className="section-title">{Str.dataBackup.get(lang)}</div>
         <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -86,9 +89,11 @@ export default function SettingsHome() {
           </span>
           <span className="hint">{Str.backupWhat.get(lang)}</span>
           <button className="btn btn-secondary" disabled={busy} onClick={onBackup}>
+            <Icon name="download" size={18} />
             {Str.backup.get(lang)}
           </button>
           <button className="btn btn-secondary" disabled={busy} onClick={() => restoreInput.current?.click()}>
+            <Icon name="copy" size={18} />
             {Str.restore.get(lang)}
           </button>
           <input
@@ -99,6 +104,7 @@ export default function SettingsHome() {
             onChange={(e) => e.target.files?.[0] && onRestoreFile(e.target.files[0])}
           />
           <button className="btn btn-secondary" onClick={onExportAll}>
+            <Icon name="download" size={18} />
             {Str.exportAll.get(lang)}
           </button>
         </div>
@@ -108,7 +114,7 @@ export default function SettingsHome() {
           <span className="hint">{Str.translationHint.get(lang)}</span>
           {downloading && (
             <div className="progress-bar">
-              <div className="fill" style={{ width: `${Math.round(progress * 100)}%` }} />
+              <div className="fill" style={{ transform: `scaleX(${progress})` }} />
             </div>
           )}
           <button className="btn btn-secondary" disabled={downloading} onClick={onTranslate}>
@@ -120,14 +126,19 @@ export default function SettingsHome() {
   );
 }
 
-function NavRow({ label, hint, onClick }: { label: string; hint?: string; onClick: () => void }) {
+function NavRow({ icon, label, hint, onClick, isLast }: { icon: IconName; label: string; hint?: string; onClick: () => void; isLast?: boolean }) {
   return (
-    <div className="card row" style={{ cursor: "pointer" }} onClick={onClick}>
-      <div>
+    <div className="nav-row" style={{ padding: "12px 0", borderBottom: isLast ? "none" : "1px solid var(--line)" }} onClick={onClick}>
+      <div className="nav-icon">
+        <Icon name={icon} size={19} />
+      </div>
+      <div className="nav-text">
         <div>{label}</div>
         {hint && <div className="hint">{hint}</div>}
       </div>
-      <span>›</span>
+      <span className="chevron">
+        <Icon name="chevron" size={18} />
+      </span>
     </div>
   );
 }

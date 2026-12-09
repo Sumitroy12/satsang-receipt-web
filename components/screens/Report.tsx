@@ -4,6 +4,7 @@ import { formatMoney } from "../../lib/core/money";
 import { inRange, receiptsToCsv, summarize } from "../../lib/core/report";
 import { downloadFile } from "../../lib/share/sharing";
 import { Str } from "../../lib/ui/strings";
+import Icon from "../ui/Icon";
 import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
 
@@ -83,6 +84,7 @@ export default function ReportScreen() {
         </div>
 
         <button className="btn btn-primary" onClick={exportCsv}>
+          <Icon name="download" size={18} />
           {Str.exportAll.get(lang)}
         </button>
       </div>

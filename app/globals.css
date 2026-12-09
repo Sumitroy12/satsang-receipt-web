@@ -1,4 +1,6 @@
-/* Same palette as the Android app (ui/theme/Color.kt): sindoor maroon, genda yellow, cream paper. */
+/* Same palette as the Android app (ui/theme/Color.kt): sindoor maroon, genda yellow, cream paper.
+   Redesign pass: real elevation, an authored icon system, themed browser chrome (focus ring,
+   selection, scrollbar), one entrance motion — see .claude/skills/impeccable craft floor. */
 
 @font-face {
   font-family: "Receipt Serif";
@@ -31,33 +33,50 @@
 
 :root {
   --sindoor: #7a1030;
+  --sindoor-deep: #5a0b23;
   --sindoor-soft: #ffb2c2;
   --genda: #f2a900;
-  --genda-text: #8a5a00;
-  --ink: #231820;
-  --ink-muted: #675862;
-  --surface: #f6f5f7;
-  --card: #ffffff;
-  --line: #e2dbe0;
-  --on-primary: #ffffff;
-  --status-sent: #17653a;
-  --status-pending: #855400;
+  --genda-deep: #c98700;
+  --ink: #241720;
+  --ink-muted: #6b5560;
+  --surface: #f7f1ee;
+  --surface-alt: #efe3dd;
+  --card: #fffdfb;
+  --line: #e7dad2;
+  --on-primary: #fff6ea;
+  --on-genda: #2e1a00;
+  /* Gold reads on the dark-maroon header; on the light-pink dark-mode header it can't hit 4.5:1,
+     so dark mode falls back to the same ink the heading already uses (see craft-floor contrast rule). */
+  --header-accent: var(--genda);
+  --status-sent: #156b3f;
+  --status-pending: #8a5800;
   --status-cancelled: #a3161a;
-  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 9px;
+  --shadow-sm: 0 1px 2px rgba(90, 11, 35, 0.06), 0 1px 1px rgba(90, 11, 35, 0.04);
+  --shadow-md: 0 8px 20px -6px rgba(90, 11, 35, 0.22), 0 2px 6px rgba(90, 11, 35, 0.1);
+  --shadow-lg: 0 18px 38px -12px rgba(90, 11, 35, 0.32), 0 4px 12px rgba(90, 11, 35, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sindoor: #ffb2c2;
-    --on-primary: #3f0016;
-    --ink: #f3e9ee;
-    --ink-muted: #bfaeb6;
-    --surface: #171114;
-    --card: #241b20;
-    --line: #43353c;
+    --sindoor: #ff9fb6;
+    --sindoor-deep: #ffd2dc;
+    --on-primary: #3a0017;
+    --ink: #f4e8ee;
+    --ink-muted: #c3a9b5;
+    --surface: #170f13;
+    --surface-alt: #1f1419;
+    --card: #241720;
+    --line: #3d2831;
     --status-sent: #7fd69a;
     --status-pending: #ffcc66;
     --status-cancelled: #ff9c96;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 18px 38px -12px rgba(0, 0, 0, 0.65);
+    --header-accent: var(--on-primary);
     color-scheme: dark;
   }
 }
@@ -77,6 +96,37 @@ body {
   color: var(--ink);
   font-family: "Receipt Devanagari", "Receipt Bengali", "Receipt Serif", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ---- themed browser chrome: the parts no design system remembers ---- */
+::selection {
+  background: var(--genda);
+  color: var(--on-genda);
+}
+:focus-visible {
+  outline: 2.5px solid var(--sindoor);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+button:focus-visible {
+  outline-offset: 3px;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+}
+* {
+  scrollbar-color: var(--line) transparent;
 }
 
 #app-root {
@@ -89,62 +139,128 @@ body {
   position: relative;
 }
 
+/* ---- one authored entrance: the content of each screen settles in, nothing else moves ---- */
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.screen-body {
+  animation: settle-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-body {
+    animation: none;
+  }
+}
+
 /* ---- header ---- */
 .app-header {
-  background: var(--sindoor);
+  background: linear-gradient(160deg, var(--sindoor) 0%, var(--sindoor-deep) 100%);
   color: var(--on-primary);
-  padding: 20px 20px 28px;
-  border-radius: 0 0 20px 20px;
+  padding: 28px 22px 26px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  position: relative;
+  overflow: hidden;
+}
+.app-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 26px);
+  pointer-events: none;
 }
 .app-header .top-line {
-  color: var(--genda);
-  font-size: 13px;
-  margin-bottom: 4px;
-  opacity: 0.9;
+  color: var(--header-accent);
+  font-size: 13.5px;
+  margin-bottom: 6px;
+  opacity: 0.95;
+  letter-spacing: 0.01em;
+  position: relative;
 }
 .app-header h1 {
-  font-size: 26px;
+  font-size: 27px;
   margin: 0;
   font-family: "Receipt Serif", "Receipt Devanagari", "Receipt Bengali", serif;
   font-weight: 700;
+  position: relative;
+  line-height: 1.25;
 }
+.app-header .header-today {
+  margin-top: 18px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  position: relative;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--on-primary) 22%, transparent);
+}
+.app-header .header-today .label {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.app-header .header-today .amount {
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--header-accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .simple-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: var(--sindoor);
+  gap: 8px;
+  background: linear-gradient(160deg, var(--sindoor) 0%, var(--sindoor-deep) 100%);
   color: var(--on-primary);
-  padding: 16px 16px;
+  padding: 16px 12px;
+  box-shadow: var(--shadow-sm);
 }
 .simple-header h1 {
-  font-size: 19px;
+  font-size: 18.5px;
   margin: 0;
   flex: 1;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 .back-btn {
-  background: none;
+  background: rgba(255, 246, 234, 0.14);
   border: none;
   color: var(--on-primary);
-  font-size: 22px;
   cursor: pointer;
   line-height: 1;
-  padding: 4px 8px;
+  padding: 9px;
+  border-radius: 999px;
+  display: flex;
+  transition: background 0.15s;
+}
+.back-btn:hover {
+  background: rgba(255, 246, 234, 0.24);
+}
+.back-btn:active {
+  transform: scale(0.92);
 }
 
 /* ---- content ---- */
 .screen-body {
   flex: 1;
-  padding: 18px 16px 90px;
+  padding: 20px 16px 96px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px;
+  border-radius: var(--radius-md);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
 }
 
 .row {
@@ -155,14 +271,17 @@ body {
 
 .hint {
   color: var(--ink-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .section-title {
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--ink-muted);
-  margin-bottom: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 4px 2px -4px;
 }
 
 /* ---- buttons ---- */
@@ -170,15 +289,21 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
   border-radius: 999px;
-  padding: 14px 20px;
+  padding: 15px 22px;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   border: none;
   cursor: pointer;
   width: 100%;
   text-align: center;
+  min-height: 52px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+  font-family: inherit;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -186,21 +311,32 @@ body {
 }
 .btn-primary {
   background: var(--genda);
-  color: #231800;
+  color: var(--on-genda);
+  box-shadow: var(--shadow-md);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--genda-deep);
 }
 .btn-secondary {
-  background: transparent;
+  background: var(--card);
   color: var(--sindoor);
   border: 1.5px solid var(--sindoor);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-alt);
 }
 .btn-danger {
   background: transparent;
   color: var(--status-cancelled);
   border: 1.5px solid var(--status-cancelled);
 }
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-cancelled) 10%, transparent);
+}
 .btn-sm {
   width: auto;
-  padding: 8px 16px;
+  padding: 9px 16px;
+  min-height: auto;
   font-size: 14px;
 }
 .btn-row {
@@ -215,58 +351,71 @@ body {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 7px;
+  margin-bottom: 2px;
 }
 .field label {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-muted);
+  font-weight: 600;
 }
 .field input,
 .field textarea,
 .field select {
   font-size: 16px;
-  padding: 12px 14px;
-  border-radius: 10px;
+  padding: 13px 15px;
+  min-height: 50px;
+  border-radius: var(--radius-sm);
   border: 1.5px solid var(--line);
   background: var(--card);
   color: var(--ink);
   font-family: inherit;
   width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.field textarea {
+  min-height: auto;
 }
 .field input:focus,
 .field textarea:focus,
 .field select:focus {
   outline: none;
   border-color: var(--sindoor);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--sindoor) 16%, transparent);
 }
 
 .chip-row {
   display: flex;
-  gap: 8px;
+  gap: 9px;
   flex-wrap: wrap;
 }
 .chip {
-  padding: 10px 16px;
+  padding: 11px 18px;
+  min-height: 44px;
   border-radius: 999px;
   border: 1.5px solid var(--line);
   background: var(--card);
   color: var(--ink);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: all 0.15s;
+}
+.chip:hover {
+  border-color: var(--sindoor);
 }
 .chip.chip-active {
   background: var(--genda);
   border-color: var(--genda);
-  color: #231800;
-  font-weight: 700;
+  color: var(--on-genda);
+  box-shadow: var(--shadow-sm);
 }
 
 .head-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--line);
 }
 .head-row:last-child {
@@ -274,44 +423,69 @@ body {
 }
 .head-row .head-name {
   flex: 1;
-  font-size: 15px;
+  font-size: 15.5px;
 }
 .head-row input {
-  width: 110px;
+  width: 116px;
   text-align: right;
   font-size: 16px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
   border: 1.5px solid var(--line);
+  font-variant-numeric: tabular-nums;
 }
 
 .total-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 14px 16px;
-  background: var(--sindoor);
+  padding: 16px 18px;
+  background: linear-gradient(160deg, var(--sindoor) 0%, var(--sindoor-deep) 100%);
   color: var(--on-primary);
-  border-radius: var(--radius);
-  font-size: 16px;
+  border-radius: var(--radius-md);
+  font-size: 15.5px;
+  box-shadow: var(--shadow-sm);
 }
 .total-row .amount {
-  font-size: 24px;
+  font-size: 25px;
   font-weight: 700;
-  color: var(--genda);
+  color: var(--header-accent);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- receipt list ---- */
 .receipt-item {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 13px;
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
+  transition: opacity 0.12s;
+}
+.receipt-item:active {
+  opacity: 0.7;
 }
 .receipt-item:last-child {
   border-bottom: none;
+}
+.receipt-avatar {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--surface-alt);
+  color: var(--sindoor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+}
+.receipt-item .details {
+  flex: 1;
+  min-width: 0;
 }
 .receipt-item .meta {
   color: var(--ink-muted);
@@ -321,23 +495,80 @@ body {
   gap: 6px;
 }
 .receipt-item .amount {
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .status-dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 .status-sent {
   color: var(--status-sent);
 }
+.status-sent .status-dot {
+  background: var(--status-sent);
+}
 .status-pending {
   color: var(--status-pending);
 }
+.status-pending .status-dot {
+  background: var(--status-pending);
+}
 .status-cancelled {
   color: var(--status-cancelled);
+}
+.status-cancelled .status-dot {
+  background: var(--status-cancelled);
+}
+
+/* ---- banner (e.g. "waiting to send") ---- */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 18px;
+  background: color-mix(in srgb, var(--genda) 16%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--genda) 45%, var(--line));
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+  transition: transform 0.12s;
+}
+.banner:active {
+  transform: scale(0.99);
+}
+
+/* ---- nav rows (settings links) ---- */
+.nav-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+.nav-row .nav-icon {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--sindoor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav-row .nav-text {
+  flex: 1;
+  min-width: 0;
+}
+.nav-row .chevron {
+  color: var(--ink-muted);
+  flex-shrink: 0;
 }
 
 /* ---- bottom nav ---- */
@@ -351,7 +582,9 @@ body {
   display: flex;
   background: var(--card);
   border-top: 1px solid var(--line);
-  padding: 6px 0 10px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 16px rgba(90, 11, 35, 0.08);
+  gap: 4px;
 }
 .bottom-nav button {
   flex: 1;
@@ -360,26 +593,30 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 8px 4px;
+  gap: 3px;
+  padding: 7px 4px;
   color: var(--ink-muted);
   font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s, color 0.15s;
 }
 .bottom-nav button.active {
   color: var(--sindoor);
-  font-weight: 700;
+  background: color-mix(in srgb, var(--sindoor) 10%, transparent);
 }
-.bottom-nav .icon {
-  font-size: 20px;
+.bottom-nav .nav-icon {
+  display: flex;
 }
 
 /* ---- receipt preview (PDF-page look in the browser) ---- */
 .pdf-frame {
   background: #fdf3e1;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
+  box-shadow: var(--shadow-md);
 }
 .pdf-frame canvas,
 .pdf-frame img {
@@ -390,23 +627,25 @@ body {
 /* ---- toast / message ---- */
 .toast {
   position: fixed;
-  bottom: 86px;
+  bottom: 92px;
   left: 50%;
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--surface);
-  padding: 10px 18px;
+  padding: 12px 20px;
   border-radius: 999px;
   font-size: 14px;
+  font-weight: 600;
   max-width: 90%;
   text-align: center;
   z-index: 50;
+  box-shadow: var(--shadow-lg);
 }
 
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(20, 8, 13, 0.55);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -416,24 +655,26 @@ body {
   background: var(--card);
   width: 100%;
   max-width: 520px;
-  border-radius: 20px 20px 0 0;
-  padding: 20px;
+  border-radius: 22px 22px 0 0;
+  padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   max-height: 85vh;
   overflow-y: auto;
+  box-shadow: var(--shadow-lg);
 }
 .sheet h2 {
-  font-size: 18px;
+  font-size: 18.5px;
   margin: 0;
+  font-family: "Receipt Serif", "Receipt Devanagari", "Receipt Bengali", serif;
 }
 
 .spinner {
   width: 18px;
   height: 18px;
-  border: 2.5px solid rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
+  border: 2.5px solid rgba(0, 0, 0, 0.25);
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -451,24 +692,29 @@ body {
 }
 .progress-bar .fill {
   height: 100%;
+  width: 100%;
   background: var(--genda);
-  transition: width 0.2s;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.2s;
 }
 
 .switch-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
+  padding: 12px 0;
 }
 .switch {
   position: relative;
-  width: 44px;
-  height: 26px;
+  width: 46px;
+  height: 28px;
   border-radius: 999px;
   background: var(--line);
   border: none;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s;
 }
 .switch.on {
   background: var(--sindoor);
@@ -477,11 +723,12 @@ body {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: #fff;
-  transition: left 0.15s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: left 0.18s;
 }
 .switch.on .knob {
   left: 21px;

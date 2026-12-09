@@ -1,12 +1,13 @@
 "use client";
 import { Str } from "../../lib/ui/strings";
 import { Screen, useStore } from "../store";
+import Icon, { IconName } from "./Icon";
 
-const TABS: { screen: Screen; icon: string; label: () => string }[] = [
-  { screen: { kind: "home" }, icon: "🏠", label: () => Str.home.get("hi") },
-  { screen: { kind: "receipts" }, icon: "🧾", label: () => Str.receipts.get("hi") },
-  { screen: { kind: "report" }, icon: "📊", label: () => Str.report.get("hi") },
-  { screen: { kind: "settingsHome" }, icon: "⚙️", label: () => Str.settings.get("hi") },
+const TABS: { screen: Screen; icon: IconName }[] = [
+  { screen: { kind: "home" }, icon: "home" },
+  { screen: { kind: "receipts" }, icon: "receipt" },
+  { screen: { kind: "report" }, icon: "chart" },
+  { screen: { kind: "settingsHome" }, icon: "settings" },
 ];
 
 export default function BottomNav() {
@@ -18,7 +19,9 @@ export default function BottomNav() {
         const active = topKind(screen) === t.screen.kind;
         return (
           <button key={t.screen.kind} className={active ? "active" : ""} onClick={() => tab(t.screen)}>
-            <span className="icon">{t.icon}</span>
+            <span className="nav-icon">
+              <Icon name={t.icon} size={21} />
+            </span>
             <span>{labelFor(t.screen.kind, lang)}</span>
           </button>
         );

@@ -1,9 +1,11 @@
 "use client";
+import { formatMoney } from "../../lib/core/money";
 import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
 import { markOpened, markSent } from "../../lib/data/repo";
 import { buildMessage, canShareFiles, downloadFile, shareFile } from "../../lib/share/sharing";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
+import Icon from "../ui/Icon";
 import SimpleHeader from "../ui/SimpleHeader";
 
 export default function SentScreen({ id }: { id: number }) {
@@ -65,23 +67,32 @@ export default function SentScreen({ id }: { id: number }) {
     <>
       <SimpleHeader title={data.receipt.receiptNo} onBack={() => tab({ kind: "home" })} />
       <div className="screen-body">
-        <div className="card" style={{ gap: 10, display: "flex", flexDirection: "column" }}>
-          <strong>{Str.askSent.get(lang)}</strong>
-          <span>{data.receipt.donorName}</span>
-          <span className="hint">{Str.askSentWhy.get(lang)}</span>
-          <button className="btn btn-primary" onClick={onYes}>
-            {Str.markSent.get(lang)}
-          </button>
-          <button className="btn btn-secondary" onClick={() => tab({ kind: "home" })}>
-            {Str.later.get(lang)}
-          </button>
+        <div className="card" style={{ gap: 4, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+          <div className="receipt-avatar" style={{ width: 52, height: 52, fontSize: 19, marginBottom: 6 }}>
+            {data.receipt.donorName.trim().slice(0, 1).toUpperCase() || "?"}
+          </div>
+          <strong style={{ fontSize: 17 }}>{data.receipt.donorName}</strong>
+          <span className="hint">{formatMoney(data.receipt.amountPaise)}</span>
         </div>
         <button className="btn btn-primary" disabled={busy} onClick={send}>
+          {busy ? <span className="spinner" /> : <Icon name="send" size={18} />}
           {Str.sendWhatsApp.get(lang)}
         </button>
         <button className="btn btn-secondary" disabled={busy} onClick={download}>
+          <Icon name="download" size={18} />
           {Str.downloadPdf.get(lang)}
         </button>
+        <div className="card" style={{ gap: 10, display: "flex", flexDirection: "column" }}>
+          <strong>{Str.askSent.get(lang)}</strong>
+          <span className="hint">{Str.askSentWhy.get(lang)}</span>
+          <button className="btn btn-secondary" onClick={onYes}>
+            <Icon name="check" size={18} />
+            {Str.markSent.get(lang)}
+          </button>
+          <button className="btn btn-sm" style={{ width: "100%", background: "none", color: "var(--ink-muted)" }} onClick={() => tab({ kind: "home" })}>
+            {Str.later.get(lang)}
+          </button>
+        </div>
       </div>
     </>
   );
