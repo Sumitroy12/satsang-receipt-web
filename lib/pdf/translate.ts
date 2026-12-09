@@ -38,20 +38,30 @@ async function getPipeline(): Promise<TranslatePipeline> {
       const { pipeline } = await import("@huggingface/transformers");
       const totals = new Map<string, number>();
       const loaded = new Map<string, number>();
-      const p = await pipeline("translation", "udgamlabs/Paar-en-hi", {
-        dtype: "q8",
-        progress_callback: (data: ProgressEvent) => {
-          if (data.status === "progress" && data.file && data.total) {
-            totals.set(data.file, data.total);
-            loaded.set(data.file, data.loaded ?? 0);
-            reportProgress(totals, loaded);
-          }
-          if (data.status === "done" && data.file) {
-            loaded.set(data.file, totals.get(data.file) ?? loaded.get(data.file) ?? 0);
-            reportProgress(totals, loaded);
-          }
-        },
-      });
+
+      // ponytail: timeout 5min, typical model is ~29MB, should finish in ~1-2min on decent connections
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("translation model download timeout")), 5 * 60 * 1000)
+      );
+
+      const p = await Promise.race([
+        pipeline("translation", "udgamlabs/Paar-en-hi", {
+          dtype: "q8",
+          progress_callback: (data: ProgressEvent) => {
+            if (data.status === "progress" && data.file && data.total) {
+              totals.set(data.file, data.total);
+              loaded.set(data.file, data.loaded ?? 0);
+              reportProgress(totals, loaded);
+            }
+            if (data.status === "done" && data.file) {
+              loaded.set(data.file, totals.get(data.file) ?? loaded.get(data.file) ?? 0);
+              reportProgress(totals, loaded);
+            }
+          },
+        }),
+        timeoutPromise,
+      ]);
+
       return (async (texts: string[]) => {
         const out = (await p(texts)) as unknown;
         const list = Array.isArray(out) ? out : [out];
