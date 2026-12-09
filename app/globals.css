@@ -2,34 +2,9 @@
    Redesign pass: real elevation, an authored icon system, themed browser chrome (focus ring,
    selection, scrollbar), one entrance motion — see .claude/skills/impeccable craft floor. */
 
-@font-face {
-  font-family: "Receipt Serif";
-  src: url("/fonts/noto-serif-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Receipt Serif";
-  src: url("/fonts/noto-serif-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Receipt Devanagari";
-  src: url("/fonts/noto-devanagari-400.woff2") format("woff2");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Receipt Bengali";
-  src: url("/fonts/noto-bengali-400.woff2") format("woff2");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
+/* Fonts themselves are loaded by app/receiptFonts.ts (next/font/local) — the right place to
+   self-host under a GitHub Pages subpath, since it rewrites every @font-face url() correctly;
+   a hand-written url("/fonts/...") here would break as soon as basePath is anything but "/". */
 
 :root {
   --sindoor: #7a1030;
@@ -94,7 +69,7 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
-  font-family: "Receipt Devanagari", "Receipt Bengali", "Receipt Serif", system-ui, sans-serif;
+  font-family: var(--font-devanagari), var(--font-bengali), var(--font-serif), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   font-size: 16px;
   line-height: 1.5;
@@ -187,7 +162,7 @@ button:focus-visible {
 .app-header h1 {
   font-size: 27px;
   margin: 0;
-  font-family: "Receipt Serif", "Receipt Devanagari", "Receipt Bengali", serif;
+  font-family: var(--font-serif), var(--font-devanagari), var(--font-bengali), serif;
   font-weight: 700;
   position: relative;
   line-height: 1.25;
@@ -667,7 +642,7 @@ button:focus-visible {
 .sheet h2 {
   font-size: 18.5px;
   margin: 0;
-  font-family: "Receipt Serif", "Receipt Devanagari", "Receipt Bengali", serif;
+  font-family: var(--font-serif), var(--font-devanagari), var(--font-bengali), serif;
 }
 
 .spinner {

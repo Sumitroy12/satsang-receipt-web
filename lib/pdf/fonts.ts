@@ -1,17 +1,19 @@
 "use client";
-// Loads the bundled fonts once so <canvas> text (which needs a font already resolved, unlike
-// normal DOM text) renders Devanagari and Bengali correctly everywhere, not just where the
-// visitor's OS happens to have those scripts installed.
+// Same fonts the DOM uses (app/receiptFonts.ts, self-hosted via next/font/local), made ready for
+// <canvas> drawing too. Canvas needs the font registered in document.fonts BEFORE the first paint
+// call, which next/font/local's own preload does not guarantee the timing of — so we explicitly
+// wait for every weight/style we actually draw with.
+import { DEVANAGARI_FAMILY, BENGALI_FAMILY, SERIF_FAMILY } from "../../app/receiptFonts";
 
-const FACES: { family: string; url: string; weight: string; style: string }[] = [
-  { family: "Receipt Serif", url: "/fonts/noto-serif-400.woff2", weight: "400", style: "normal" },
-  { family: "Receipt Serif", url: "/fonts/noto-serif-700.woff2", weight: "700", style: "normal" },
-  { family: "Receipt Serif", url: "/fonts/noto-serif-400-italic.woff2", weight: "400", style: "italic" },
-  { family: "Receipt Serif", url: "/fonts/noto-serif-700-italic.woff2", weight: "700", style: "italic" },
-  { family: "Receipt Devanagari", url: "/fonts/noto-devanagari-400.woff2", weight: "400", style: "normal" },
-  { family: "Receipt Devanagari", url: "/fonts/noto-devanagari-700.woff2", weight: "700", style: "normal" },
-  { family: "Receipt Bengali", url: "/fonts/noto-bengali-400.woff2", weight: "400", style: "normal" },
-  { family: "Receipt Bengali", url: "/fonts/noto-bengali-700.woff2", weight: "700", style: "normal" },
+const COMBOS: [string, string][] = [
+  [SERIF_FAMILY, "400"],
+  [SERIF_FAMILY, "700"],
+  [SERIF_FAMILY, "italic 400"],
+  [SERIF_FAMILY, "italic 700"],
+  [DEVANAGARI_FAMILY, "400"],
+  [DEVANAGARI_FAMILY, "700"],
+  [BENGALI_FAMILY, "400"],
+  [BENGALI_FAMILY, "700"],
 ];
 
 let loaded: Promise<void> | null = null;
@@ -19,18 +21,14 @@ let loaded: Promise<void> | null = null;
 /** Call once (and await) before drawing any receipt on a canvas. Safe to call many times. */
 export function loadReceiptFonts(): Promise<void> {
   if (loaded) return loaded;
-  loaded = Promise.all(
-    FACES.map(async (f) => {
-      const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight, style: f.style });
-      await face.load();
-      document.fonts.add(face);
-    }),
-  ).then(() => undefined);
+  loaded = Promise.all(COMBOS.map(([family, weight]) => document.fonts.load(`${weight} 16px "${family}"`, "अआঅক Aa"))).then(
+    () => undefined,
+  );
   return loaded;
 }
 
 /** Font stack: Latin glyphs come from the serif face, Devanagari/Bengali glyphs fall back to those faces. */
-export const FONT_STACK = '"Receipt Serif", "Receipt Devanagari", "Receipt Bengali", serif';
+export const FONT_STACK = `"${SERIF_FAMILY}", "${DEVANAGARI_FAMILY}", "${BENGALI_FAMILY}", serif`;
 
 export function fontSpec(size: number, bold = false, italic = false): string {
   return `${italic ? "italic " : ""}${bold ? "700" : "400"} ${size}px ${FONT_STACK}`;

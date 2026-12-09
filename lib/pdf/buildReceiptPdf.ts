@@ -19,7 +19,7 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 async function loadPortrait(settings: Settings): Promise<{ img: HTMLImageElement; w: number; h: number } | null> {
-  const src = settings.logoDataUrl || "/assets/thakur_portrait.png";
+  const src = settings.logoDataUrl || `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/assets/thakur_portrait.png`;
   try {
     const img = await loadImage(src);
     return { img, w: img.naturalWidth, h: img.naturalHeight };
