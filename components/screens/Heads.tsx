@@ -44,33 +44,77 @@ export default function HeadsScreen() {
         <div className="card">
           {heads.map((h) => (
             <div key={h.id} className="head-row" style={{ cursor: "default" }}>
-              <span className="head-name" onClick={() => setEditing({ id: h.id, nameHi: h.nameHi, nameBn: h.nameBn, nameEn: h.nameEn })}>
+              <button
+                className="head-name"
+                onClick={() =>
+                  setEditing({
+                    id: h.id,
+                    nameHi: h.nameHi,
+                    nameBn: h.nameBn,
+                    nameEn: h.nameEn,
+                  })
+                }
+              >
                 {h.nameHi || h.nameEn}
-              </span>
-              <button className={`switch ${h.active ? "on" : ""}`} onClick={() => toggleActive(h)}>
+              </button>
+              <button
+                className={`switch ${h.active ? "on" : ""}`}
+                role="switch"
+                aria-checked={h.active}
+                aria-label={`${h.nameHi || h.nameEn} · ${Str.active.get(lang)}`}
+                onClick={() => toggleActive(h)}
+              >
                 <span className="knob" />
               </button>
             </div>
           ))}
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
+        <button
+          className="btn btn-primary"
+          onClick={() => setEditing({ ...blank })}
+        >
           <Icon name="plus" size={18} />
           {Str.addNew.get(lang)}
         </button>
       </div>
       {editing && (
-        <Sheet title={editing.id ? Str.rename.get(lang) : Str.addNew.get(lang)} onClose={() => setEditing(null)}>
+        <Sheet
+          title={editing.id ? Str.rename.get(lang) : Str.addNew.get(lang)}
+          onClose={() => setEditing(null)}
+        >
           <div className="field">
-            <label>{Str.name.get(lang)} (हिंदी) *</label>
-            <input value={editing.nameHi} onChange={(e) => setEditing({ ...editing, nameHi: e.target.value })} />
+            <label htmlFor="heads-field-1">
+              {Str.name.get(lang)} (हिंदी) *
+            </label>
+            <input
+              id="heads-field-1"
+              value={editing.nameHi}
+              onChange={(e) =>
+                setEditing({ ...editing, nameHi: e.target.value })
+              }
+            />
           </div>
           <div className="field">
-            <label>{Str.name.get(lang)} (বাংলা)</label>
-            <input value={editing.nameBn} onChange={(e) => setEditing({ ...editing, nameBn: e.target.value })} />
+            <label htmlFor="heads-field-2">{Str.name.get(lang)} (বাংলা)</label>
+            <input
+              id="heads-field-2"
+              value={editing.nameBn}
+              onChange={(e) =>
+                setEditing({ ...editing, nameBn: e.target.value })
+              }
+            />
           </div>
           <div className="field">
-            <label>{Str.name.get(lang)} (English)</label>
-            <input value={editing.nameEn} onChange={(e) => setEditing({ ...editing, nameEn: e.target.value })} />
+            <label htmlFor="heads-field-3">
+              {Str.name.get(lang)} (English)
+            </label>
+            <input
+              id="heads-field-3"
+              value={editing.nameEn}
+              onChange={(e) =>
+                setEditing({ ...editing, nameEn: e.target.value })
+              }
+            />
           </div>
           <button className="btn btn-primary" onClick={onSave}>
             {Str.save.get(lang)}

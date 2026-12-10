@@ -5,6 +5,15 @@ class ApiError extends Error { constructor(status, message) { super(message); th
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 async function digest(text) { return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text))); }
 async function equal(a, b) { const x = await digest(a), y = await digest(b); let diff = 0; for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i]; return diff === 0; }
+async function passwordHash(password,salt) {
+  const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},key,256);
+  return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function staffEmail(value) {
+  if(typeof value!=='string'||value.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(value.trim()))throw new ApiError(400,'Enter a valid email address');
+  return value.trim().toLowerCase();
+}
 async function jsonBody(request) {
   const reader = request.body?.getReader();
   if (!reader) throw new ApiError(400, 'Request body required');
@@ -39,10 +48,12 @@ function financialYear(day) { const d = new Date(day * 86400000); const y = d.ge
 
 export class FirebaseGateway extends DurableObject {
   constructor(ctx,env) {
-    super(ctx,env); this.sql=ctx.storage.sql; this.token=null;
+    super(ctx,env); this.sql=ctx.storage.sql; this.token=null; this.saveTail=Promise.resolve(); this.queuedSaves=0;
     this.sql.exec('CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS configuration (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS staff (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, salt TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS session_staff (session_id TEXT PRIMARY KEY, staff_id TEXT NOT NULL)');
   }
   rows(query,...values){return this.sql.exec(query,...values).toArray();}
   limit(key,max,period=60000) {
@@ -51,12 +62,32 @@ export class FirebaseGateway extends DurableObject {
     if(row?.count>=max) throw new ApiError(429,'Too many requests. Please try again shortly.');
     this.sql.exec('INSERT INTO limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1',key,now+period);
   }
-  async login(password,ip){
+  async register(body,ip){
+    this.limit('register:'+ip,5,3600000);
+    const email=staffEmail(body.email);
+    if(typeof body.name!=='string'||!body.name.trim()||body.name.length>100)throw new ApiError(400,'Enter your name');
+    if(typeof body.password!=='string'||body.password.length<12||body.password.length>128)throw new ApiError(400,'Use a password with 12 to 128 characters');
+    if(email===(this.env.FIREBASE_EMAIL||'').toLowerCase()||this.rows('SELECT id FROM staff WHERE email=?',email).length)throw new ApiError(409,'This email already has an account. Please sign in.');
+    if(this.rows("SELECT COUNT(*) AS count FROM staff WHERE status='pending'")[0].count>=100)throw new ApiError(429,'Registration is temporarily full. Contact the mandir administrator.');
+    const salt=crypto.randomUUID();const hash=await passwordHash(body.password,salt);
+    this.sql.exec('INSERT INTO staff VALUES (?,?,?,?,?,?,?)',crypto.randomUUID(),email,body.name.trim(),hash,salt,'pending',Date.now());
+    return {message:'Registration received. The mandir administrator must approve your account before you can sign in.'};
+  }
+  async login(password,ip,email=''){
     this.limit('login:'+ip,10,900000);
-    if(!this.env.SHARED_PASSWORD || !await equal(password,this.env.SHARED_PASSWORD)) throw new ApiError(401,'Incorrect staff password');
+    let staffId='admin';
+    if(email && staffEmail(email)!==(this.env.FIREBASE_EMAIL||'').toLowerCase()){
+      const user=this.rows('SELECT * FROM staff WHERE email=?',staffEmail(email))[0];
+      const hash=await passwordHash(password,user?.salt||'unregistered-staff-account');
+      if(!user||!await equal(hash,user.hash))throw new ApiError(401,'Email or password is incorrect');
+      if(user.status!=='active')throw new ApiError(403,user.status==='pending'?'Your account is waiting for administrator approval.':'Your account does not have access. Contact the mandir administrator.');
+      staffId=user.id;
+    }else if(!this.env.SHARED_PASSWORD || !await equal(password,this.env.SHARED_PASSWORD)) throw new ApiError(401,'Incorrect staff password');
     const token=crypto.randomUUID()+crypto.randomUUID(); const hashed=Array.from(await digest(token)).join('-');
     this.sql.exec('DELETE FROM sessions WHERE expires<?',Date.now());
+    this.sql.exec('DELETE FROM session_staff WHERE session_id NOT IN (SELECT id FROM sessions)');
     this.sql.exec('INSERT INTO sessions VALUES (?,?)',hashed,Date.now()+28800000);
+    this.sql.exec('INSERT INTO session_staff VALUES (?,?)',hashed,staffId);
     return token;
   }
   async authorize(token,ip,write) {
@@ -64,6 +95,24 @@ export class FirebaseGateway extends DurableObject {
     const hashed=Array.from(await digest(token)).join('-');
     if(!this.rows('SELECT id FROM sessions WHERE id=? AND expires>?',hashed,Date.now()).length) throw new ApiError(401,'Please sign in');
     this.limit((write?'write:':'read:')+hashed,write?40:120);
+    const identity=this.rows('SELECT staff_id FROM session_staff WHERE session_id=?',hashed)[0];
+    if(!identity)throw new ApiError(401,'Please sign in');
+    if(identity.staff_id==='admin')return {role:'admin',name:'Administrator',email:this.env.FIREBASE_EMAIL};
+    const user=this.rows("SELECT id,name,email FROM staff WHERE id=? AND status='active'",identity.staff_id)[0];
+    if(!user)throw new ApiError(401,'Please sign in');
+    return {...user,role:'staff'};
+  }
+  async signOut(token){const id=Array.from(await digest(token)).join('-');this.sql.exec('DELETE FROM sessions WHERE id=?',id);this.sql.exec('DELETE FROM session_staff WHERE session_id=?',id);return {ok:true};}
+  async staffAccounts(){return this.rows('SELECT id,email,name,status,created FROM staff ORDER BY created DESC');}
+  async updateStaff(body){
+    if(typeof body?.id!=='string'||!['active','rejected','disabled'].includes(body.status))throw new ApiError(400,'Invalid staff update');
+    if(!this.rows('SELECT id FROM staff WHERE id=?',body.id).length)throw new ApiError(404,'Staff account not found');
+    this.sql.exec('UPDATE staff SET status=? WHERE id=?',body.status,body.id);
+    if(body.status!=='active'){
+      this.sql.exec('DELETE FROM sessions WHERE id IN (SELECT session_id FROM session_staff WHERE staff_id=?)',body.id);
+      this.sql.exec('DELETE FROM session_staff WHERE staff_id=?',body.id);
+    }
+    return {ok:true};
   }
   async bearer(){
     if(this.token && this.token.until>Date.now()) return this.token.value;
@@ -122,6 +171,13 @@ export class FirebaseGateway extends DurableObject {
     return {rows,cursor};
   }
   async save(body){
+    if(this.queuedSaves>=50)throw new ApiError(429,'The register is busy. Please retry this save shortly.');
+    this.queuedSaves++;
+    const result=this.saveTail.then(()=>this.commitReceipt(body));
+    this.saveTail=result.then(()=>{this.queuedSaves--;},()=>{this.queuedSaves--;});
+    return result;
+  }
+  async commitReceipt(body){
     if(typeof body?.requestId!=='string'||!/^[a-zA-Z0-9-]{20,100}$/.test(body.requestId))throw new ApiError(400,'Invalid save request');
     const row=validate(body.row);if(row.items.length>20)throw new ApiError(400,'Maximum 20 receipt items');
     for(let attempt=0;attempt<5;attempt++){
@@ -167,14 +223,21 @@ export default {
       else{
         if(!cors.Vary)throw new ApiError(403,'Origin denied');
         const gateway=env.GATEWAY.getByName('mandir-main');const ip=request.headers.get('CF-Connecting-IP')||'unknown';
-        if(url.pathname==='/login'&&request.method==='POST'){
+        if(['/login','/register'].includes(url.pathname)&&request.method==='POST'){
           const body=await jsonBody(request);if(typeof body.password!=='string'||body.password.length>200||typeof body.turnstileToken!=='string'||body.turnstileToken.length>2048)throw new ApiError(400,'Complete the login verification');
           const verification=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.turnstileToken,remoteip:ip}),signal:AbortSignal.timeout(15000)});
           const check=await verification.json();if(!check.success||check.hostname!==new URL(env.ALLOWED_ORIGIN).hostname||check.action!=='staff_login')throw new ApiError(403,'Login verification failed. Please try again.');
-          response=reply({token:await gateway.login(body.password,ip)});
+          response=url.pathname==='/register'?reply(await gateway.register(body,ip),201):reply({token:await gateway.login(body.password,ip,body.email||'')});
         }else{
-          await gateway.authorize((request.headers.get('Authorization')||'').replace(/^Bearer /,''),ip,request.method==='POST');
-          if(url.pathname==='/status'&&request.method==='GET'){await gateway.api('/register/numbering').catch(e=>{throw e;});response=reply({ready:true});}
+          const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');
+          const identity=await gateway.authorize(token,ip,request.method==='POST');
+          if(url.pathname==='/me'&&request.method==='GET')response=reply(identity);
+          else if(url.pathname==='/logout'&&request.method==='POST')response=reply(await gateway.signOut(token));
+          else if(url.pathname==='/staff'&&['GET','POST'].includes(request.method)){
+            if(identity.role!=='admin')throw new ApiError(403,'Administrator access required');
+            response=reply(request.method==='GET'?await gateway.staffAccounts():await gateway.updateStaff(await jsonBody(request)));
+          }
+          else if(url.pathname==='/status'&&request.method==='GET'){await gateway.api('/register/numbering').catch(e=>{throw e;});response=reply({ready:true});}
           else if(/^\/config\/(settings|heads|fields)$/.test(url.pathname)&&request.method==='GET')response=reply(await gateway.config(url.pathname.split('/')[2]));
           else if(url.pathname==='/config'&&request.method==='POST')response=reply(await gateway.saveConfig(await jsonBody(request)));
           else if(url.pathname==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since')));

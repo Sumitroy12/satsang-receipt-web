@@ -1,0 +1,17 @@
+{
+  "name": "Satsang receipt register",
+  "mode": "operate",
+  "source": "app/globals.css",
+  "colors": {
+    "primary": "#20584b", "primaryDeep": "#163f36",
+    "background": "#f5f6f2", "surface": "#ffffff", "surfaceAlt": "#edf1eb",
+    "ink": "#243d35", "muted": "#63716a", "line": "#dce3dc",
+    "pending": "#875519", "cancelled": "#b34038", "placeholder": "#657268"
+  },
+  "radii": { "small": "9px", "medium": "14px", "large": "20px" },
+  "layout": { "maxWidth": "1180px", "mobileBreakpoint": "760px", "desktopGutter": "32px", "mobileGutter": "20px" },
+  "typography": { "bodySize": "15px", "bodyLineHeight": 1.6, "headingSize": "28px", "headingTracking": "-0.025em" },
+  "focus": { "color": "#b86b2b", "width": "3px", "offset": "4px" },
+  "motion": { "controls": "180ms", "reducedMotion": true },
+  "depth": { "panels": "border", "login": "soft tinted shadow", "dialogs": "native top layer" }
+}

@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "मंदिर रसीद — Mandir Receipt",
-  description: "Donation receipts for Satsang Sri Mandir. Works offline, nothing leaves your device.",
+  description: "The shared donation receipt register for Satsang Sri Mandir.",
   manifest: "manifest.json",
   icons: {
     icon: ["icons/icon-192.png", "icons/icon-512.png"],
@@ -20,8 +20,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  themeColor: "#7A1030",
+  themeColor: "#20584b",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

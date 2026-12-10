@@ -56,11 +56,12 @@ function Router() {
 
 function ShellBody() {
   const { settings, screen } = useStore();
-  const showNav = settings.setupDone && !["newReceipt", "preview", "sent"].includes(screen.kind);
+  const showNav = settings.setupDone;
   return (
     <div id="app-root">
-      <Router />
+      <a className="skip-link" href="#workspace">Skip to content</a>
       {showNav && <BottomNav />}
+      <main id="workspace" className={`workspace screen-${screen.kind}`} tabIndex={-1}><Router /></main>
       <Toast />
     </div>
   );

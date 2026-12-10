@@ -4,7 +4,12 @@ import { LANGS, langLabel } from "../../lib/core/lang";
 import { normalizePhone } from "../../lib/core/phone";
 import { cancelReceipt, changeLang, changePhone } from "../../lib/data/repo";
 import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
-import { buildMessage, canShareFiles, downloadFile, shareFile } from "../../lib/share/sharing";
+import {
+  buildMessage,
+  canShareFiles,
+  downloadFile,
+  shareFile,
+} from "../../lib/share/sharing";
 import { formatMoney } from "../../lib/core/money";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
@@ -13,7 +18,19 @@ import SimpleHeader from "../ui/SimpleHeader";
 import Sheet from "../ui/Sheet";
 
 export default function ReceiptDetail({ id }: { id: number }) {
-  const { receipts, settings, heads, setMessage, tab, go, editReceipt, copyFromReceipt, refreshReceipts, busy, setBusy } = useStore();
+  const {
+    receipts,
+    settings,
+    heads,
+    setMessage,
+    tab,
+    go,
+    editReceipt,
+    copyFromReceipt,
+    refreshReceipts,
+    busy,
+    setBusy,
+  } = useStore();
   const lang = settings.uiLang;
   const data = receipts.find((r) => r.receipt.id === id);
   const [sheet, setSheet] = useState<"cancel" | "phone" | null>(null);
@@ -33,7 +50,12 @@ export default function ReceiptDetail({ id }: { id: number }) {
   }
 
   async function withPdf(counterfoil: boolean) {
-    const built = await buildReceiptPdf({ data: data!, settings, heads, counterfoil });
+    const built = await buildReceiptPdf({
+      data: data!,
+      settings,
+      heads,
+      counterfoil,
+    });
     return built.pdfBlob;
   }
 
@@ -115,19 +137,41 @@ export default function ReceiptDetail({ id }: { id: number }) {
     <>
       <SimpleHeader title={r.receiptNo} />
       <div className="screen-body">
-        <div className="card" style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
-          <div className="receipt-avatar" style={{ width: 48, height: 48, fontSize: 18 }}>
+        <div
+          className="card"
+          style={{ display: "flex", gap: 14, alignItems: "flex-start" }}
+        >
+          <div
+            className="receipt-avatar"
+            style={{ width: 48, height: 48, fontSize: 18 }}
+          >
             {r.donorName.trim().slice(0, 1).toUpperCase() || "?"}
           </div>
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              gap: 3,
+            }}
+          >
             <div className="row">
               <strong>{r.donorName}</strong>
-              <span className={`meta ${r.status === "CANCELLED" ? "status-cancelled" : r.sendState === "SENT_CONFIRMED" ? "status-sent" : "status-pending"}`}>
+              <span
+                className={`meta ${r.status === "CANCELLED" ? "status-cancelled" : r.sendState === "SENT_CONFIRMED" ? "status-sent" : "status-pending"}`}
+              >
                 <span className="status-dot" />
-                {r.status === "CANCELLED" ? Str.cancelled.get(lang) : (r.sendState === "SENT_CONFIRMED" ? Str.sent : Str.pending).get(lang)}
+                {r.status === "CANCELLED"
+                  ? Str.cancelled.get(lang)
+                  : (r.sendState === "SENT_CONFIRMED"
+                      ? Str.sent
+                      : Str.pending
+                    ).get(lang)}
               </span>
             </div>
-            <span style={{ fontWeight: 700, fontSize: 17 }}>{formatMoney(r.amountPaise)}</span>
+            <span style={{ fontWeight: 700, fontSize: 17 }}>
+              {formatMoney(r.amountPaise)}
+            </span>
             <span className="hint">{r.phone ?? Str.noPhone.get(lang)}</span>
             {r.address && <span className="hint">{r.address}</span>}
           </div>
@@ -137,7 +181,11 @@ export default function ReceiptDetail({ id }: { id: number }) {
           <label>{Str.receiptLanguage.get(lang)}</label>
           <div className="chip-row">
             {LANGS.map((l) => (
-              <button key={l} className={`chip ${r.lang === l ? "chip-active" : ""}`} onClick={() => onLang(l)}>
+              <button
+                key={l}
+                className={`chip ${r.lang === l ? "chip-active" : ""}`}
+                onClick={() => onLang(l)}
+              >
                 {langLabel(l)}
               </button>
             ))}
@@ -146,12 +194,20 @@ export default function ReceiptDetail({ id }: { id: number }) {
 
         {r.status === "ACTIVE" && (
           <button className="btn btn-primary" disabled={busy} onClick={send}>
-            {busy ? <span className="spinner" /> : <Icon name="send" size={18} />}
+            {busy ? (
+              <span className="spinner" />
+            ) : (
+              <Icon name="send" size={18} />
+            )}
             {Str.sendWhatsApp.get(lang)}
           </button>
         )}
         <div className="btn-row">
-          <button className="btn btn-secondary" disabled={busy} onClick={download}>
+          <button
+            className="btn btn-secondary"
+            disabled={busy}
+            onClick={download}
+          >
             <Icon name="download" size={17} />
             {Str.downloadPdf.get(lang)}
           </button>
@@ -162,12 +218,18 @@ export default function ReceiptDetail({ id }: { id: number }) {
         </div>
         <div className="btn-row">
           {r.status === "ACTIVE" && (
-            <button className="btn btn-secondary" onClick={() => editReceipt(data)}>
+            <button
+              className="btn btn-secondary"
+              onClick={() => editReceipt(data)}
+            >
               <Icon name="edit" size={17} />
               {Str.editReceipt.get(lang)}
             </button>
           )}
-          <button className="btn btn-secondary" onClick={() => copyFromReceipt(data)}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => copyFromReceipt(data)}
+          >
             <Icon name="copy" size={17} />
             {Str.newFromThis.get(lang)}
           </button>
@@ -193,11 +255,20 @@ export default function ReceiptDetail({ id }: { id: number }) {
       </div>
 
       {sheet === "cancel" && (
-        <Sheet title={Str.cancelReceipt.get(lang)} onClose={() => setSheet(null)}>
+        <Sheet
+          title={Str.cancelReceipt.get(lang)}
+          onClose={() => setSheet(null)}
+        >
           <p className="hint">{Str.cancelWarn.get(lang)}</p>
           <div className="field">
-            <label>{Str.cancelReason.get(lang)}</label>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} />
+            <label htmlFor="receiptdetail-field-1">
+              {Str.cancelReason.get(lang)}
+            </label>
+            <input
+              id="receiptdetail-field-1"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </div>
           <button className="btn btn-danger" onClick={confirmCancel}>
             {Str.yes.get(lang)}
@@ -205,9 +276,17 @@ export default function ReceiptDetail({ id }: { id: number }) {
         </Sheet>
       )}
       {sheet === "phone" && (
-        <Sheet title={Str.changeNumber.get(lang)} onClose={() => setSheet(null)}>
+        <Sheet
+          title={Str.changeNumber.get(lang)}
+          onClose={() => setSheet(null)}
+        >
           <div className="field">
-            <input type="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+            <input
+              type="tel"
+              aria-label={Str.mobile.get(lang)}
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+            />
           </div>
           <button className="btn btn-primary" onClick={confirmPhone}>
             {Str.save.get(lang)}

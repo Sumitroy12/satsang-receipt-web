@@ -6,13 +6,13 @@ export default function SimpleHeader({ title, onBack }: { title: string; onBack?
   const { canGoBack, back } = useStore();
   const handleBack = onBack ?? (canGoBack ? back : undefined);
   return (
-    <div className="simple-header">
+    <header className="simple-header">
       {handleBack && (
         <button className="back-btn" onClick={handleBack} aria-label="Back">
           <Icon name="back" size={20} />
         </button>
       )}
       <h1>{title}</h1>
-    </div>
+    </header>
   );
 }

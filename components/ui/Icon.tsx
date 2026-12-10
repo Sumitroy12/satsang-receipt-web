@@ -2,11 +2,19 @@
 // the same stroke weight and geometry. 24x24, 1.75px stroke, round joins.
 const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
-export type IconName = "home" | "receipt" | "chart" | "settings" | "back" | "send" | "download" | "print" | "edit" | "copy" | "phone" | "cancel" | "check" | "plus" | "chevron";
+export type IconName = "home" | "receipt" | "chart" | "settings" | "back" | "send" | "download" | "print" | "edit" | "copy" | "phone" | "cancel" | "check" | "plus" | "chevron" | "calendar" | "search" | "refresh" | "users";
 
 export default function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
-  const props = { width: size, height: size, viewBox: "0 0 24 24", ...common };
+  const props = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true as const, ...common };
   switch (name) {
+    case "calendar":
+      return <svg {...props}><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4m8-4v4M4 11h16m-11 4h2m3 0h1" /></svg>;
+    case "search":
+      return <svg {...props}><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>;
+    case "refresh":
+      return <svg {...props}><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5" /></svg>;
+    case "users":
+      return <svg {...props}><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2m1-16a3 3 0 0 1 0 6m3 10v-2a6 6 0 0 0-2-4" /></svg>;
     case "home":
       return (
         <svg {...props}>

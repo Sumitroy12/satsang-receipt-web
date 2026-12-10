@@ -2,6 +2,7 @@
 import { Str } from "../../lib/ui/strings";
 import { Screen, useStore } from "../store";
 import Icon, { IconName } from "./Icon";
+import Brand from "./Brand";
 
 const TABS: { screen: Screen; icon: IconName }[] = [
   { screen: { kind: "home" }, icon: "home" },
@@ -14,11 +15,12 @@ export default function BottomNav() {
   const { screen, tab, settings } = useStore();
   const lang = settings.uiLang;
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Main navigation">
+      <div className="nav-brand"><Brand compact /></div>
       {TABS.map((t) => {
         const active = topKind(screen) === t.screen.kind;
         return (
-          <button key={t.screen.kind} className={active ? "active" : ""} onClick={() => tab(t.screen)}>
+          <button key={t.screen.kind} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => tab(t.screen)}>
             <span className="nav-icon">
               <Icon name={t.icon} size={21} />
             </span>

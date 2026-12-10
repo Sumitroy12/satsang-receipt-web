@@ -19,7 +19,17 @@ type Draft = {
   onPdf: boolean;
   atSignature: boolean;
 };
-const blank: Draft = { id: 0, labelHi: "", labelBn: "", labelEn: "", type: "TEXT", options: "", required: false, onPdf: true, atSignature: false };
+const blank: Draft = {
+  id: 0,
+  labelHi: "",
+  labelBn: "",
+  labelEn: "",
+  type: "TEXT",
+  options: "",
+  required: false,
+  onPdf: true,
+  atSignature: false,
+};
 
 export default function FieldsScreen() {
   const { fields, refreshFields, settings } = useStore();
@@ -73,37 +83,77 @@ export default function FieldsScreen() {
         <div className="card">
           {fields.map((f) => (
             <div key={f.id} className="head-row" style={{ cursor: "default" }}>
-              <span className="head-name" onClick={() => openEdit(f)}>
+              <button className="head-name" onClick={() => openEdit(f)}>
                 {f.labelHi || f.labelEn}
-              </span>
-              <button className={`switch ${f.active ? "on" : ""}`} onClick={() => toggleActive(f)}>
+              </button>
+              <button
+                className={`switch ${f.active ? "on" : ""}`}
+                role="switch"
+                aria-checked={f.active}
+                aria-label={`${f.labelHi || f.labelEn} · ${Str.active.get(lang)}`}
+                onClick={() => toggleActive(f)}
+              >
                 <span className="knob" />
               </button>
             </div>
           ))}
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing({ ...blank })}>
+        <button
+          className="btn btn-primary"
+          onClick={() => setEditing({ ...blank })}
+        >
           <Icon name="plus" size={18} />
           {Str.addNew.get(lang)}
         </button>
       </div>
       {editing && (
-        <Sheet title={editing.id ? Str.rename.get(lang) : Str.addNew.get(lang)} onClose={() => setEditing(null)}>
+        <Sheet
+          title={editing.id ? Str.rename.get(lang) : Str.addNew.get(lang)}
+          onClose={() => setEditing(null)}
+        >
           <div className="field">
-            <label>{Str.name.get(lang)} (हिंदी) *</label>
-            <input value={editing.labelHi} onChange={(e) => setEditing({ ...editing, labelHi: e.target.value })} />
+            <label htmlFor="fields-field-1">
+              {Str.name.get(lang)} (हिंदी) *
+            </label>
+            <input
+              id="fields-field-1"
+              value={editing.labelHi}
+              onChange={(e) =>
+                setEditing({ ...editing, labelHi: e.target.value })
+              }
+            />
           </div>
           <div className="field">
-            <label>{Str.name.get(lang)} (বাংলা)</label>
-            <input value={editing.labelBn} onChange={(e) => setEditing({ ...editing, labelBn: e.target.value })} />
+            <label htmlFor="fields-field-2">{Str.name.get(lang)} (বাংলা)</label>
+            <input
+              id="fields-field-2"
+              value={editing.labelBn}
+              onChange={(e) =>
+                setEditing({ ...editing, labelBn: e.target.value })
+              }
+            />
           </div>
           <div className="field">
-            <label>{Str.name.get(lang)} (English)</label>
-            <input value={editing.labelEn} onChange={(e) => setEditing({ ...editing, labelEn: e.target.value })} />
+            <label htmlFor="fields-field-3">
+              {Str.name.get(lang)} (English)
+            </label>
+            <input
+              id="fields-field-3"
+              value={editing.labelEn}
+              onChange={(e) =>
+                setEditing({ ...editing, labelEn: e.target.value })
+              }
+            />
           </div>
           <div className="field">
-            <label>Type</label>
-            <select value={editing.type} onChange={(e) => setEditing({ ...editing, type: e.target.value as FieldType })}>
+            <label htmlFor="fields-field-4">Type</label>
+            <select
+              id="fields-field-4"
+              value={editing.type}
+              onChange={(e) =>
+                setEditing({ ...editing, type: e.target.value as FieldType })
+              }
+            >
               <option value="TEXT">Text</option>
               <option value="NUMBER">Number</option>
               <option value="CHOICE">Choice</option>
@@ -111,25 +161,53 @@ export default function FieldsScreen() {
           </div>
           {editing.type === "CHOICE" && (
             <div className="field">
-              <label>Options (comma separated)</label>
-              <input value={editing.options} onChange={(e) => setEditing({ ...editing, options: e.target.value })} />
+              <label htmlFor="fields-field-5">Options (comma separated)</label>
+              <input
+                id="fields-field-5"
+                value={editing.options}
+                onChange={(e) =>
+                  setEditing({ ...editing, options: e.target.value })
+                }
+              />
             </div>
           )}
           <div className="switch-row">
             <span>{Str.required.get(lang)}</span>
-            <button className={`switch ${editing.required ? "on" : ""}`} onClick={() => setEditing({ ...editing, required: !editing.required })}>
+            <button
+              className={`switch ${editing.required ? "on" : ""}`}
+              role="switch"
+              aria-checked={editing.required}
+              aria-label={Str.required.get(lang)}
+              onClick={() =>
+                setEditing({ ...editing, required: !editing.required })
+              }
+            >
               <span className="knob" />
             </button>
           </div>
           <div className="switch-row">
             <span>{Str.onReceipt.get(lang)}</span>
-            <button className={`switch ${editing.onPdf ? "on" : ""}`} onClick={() => setEditing({ ...editing, onPdf: !editing.onPdf })}>
+            <button
+              className={`switch ${editing.onPdf ? "on" : ""}`}
+              role="switch"
+              aria-checked={editing.onPdf}
+              aria-label={Str.onReceipt.get(lang)}
+              onClick={() => setEditing({ ...editing, onPdf: !editing.onPdf })}
+            >
               <span className="knob" />
             </button>
           </div>
           <div className="switch-row">
             <span>{Str.atSignature.get(lang)}</span>
-            <button className={`switch ${editing.atSignature ? "on" : ""}`} onClick={() => setEditing({ ...editing, atSignature: !editing.atSignature })}>
+            <button
+              className={`switch ${editing.atSignature ? "on" : ""}`}
+              role="switch"
+              aria-checked={editing.atSignature}
+              aria-label={Str.atSignature.get(lang)}
+              onClick={() =>
+                setEditing({ ...editing, atSignature: !editing.atSignature })
+              }
+            >
               <span className="knob" />
             </button>
           </div>

@@ -9,12 +9,20 @@ The provisioned database location is `nam5`. Firebase remains on the free Spark 
 
 ## Access and saves
 
-- Staff use one shared application password. It is different from the private
-  Firebase backend password. The frontend never receives a Firebase ID token.
-- Turnstile is verified by the Worker before staff sign-in. Sessions expire after
+- Staff register with a name, email and individual password. Accounts start pending
+  and cannot access register data until the owner approves them under **Staff access**.
+  The owner signs in using `rsumit1996@gmail.com` and the existing app password.
+  This is different from the private Firebase backend password. The frontend never
+  receives a Firebase ID token.
+- Staff accounts and salted PBKDF2 password hashes are held in Durable Object
+  SQLite. Disabled accounts lose all sessions immediately. Only the owner can
+  list, approve, decline or disable staff accounts. Sign-out revokes its session.
+- Turnstile is verified by the Worker before registration or sign-in. Sessions expire after
   eight hours. The gateway limits login attempts, reads, and writes.
 - Firebase rules permit only the dedicated backend UID. Receipt creation, counter
   advancement, and an immutable operation must commit together.
+- The Durable Object queues receipt commits to avoid competing numbering writes;
+  Firestore transactions remain the final atomicity check.
 - The browser stores a save operation before sending it. Retrying uses the same
   operation ID, including after a timeout. Preview numbers are provisional.
 - Edits require the receipt's current revision. Financial-year and numbering
@@ -32,7 +40,7 @@ GitHub Pages workflow. Hosting is not moved to Firebase or Cloudflare.
 
 The Worker secrets are `SHARED_PASSWORD`, `FIREBASE_PASSWORD`, and
 `TURNSTILE_SECRET_KEY`. Store them in Cloudflare, never in the public repository.
-The generated staff login is also in the git-ignored `.env.staff.private.json` on
+The owner app credential is also in the git-ignored `.env.staff.private.json` on
 the owner's laptop. `.env.firebase-server.private.json` is backend-only.
 
 The only active Worker configuration is `cloudflare/firebase-worker/wrangler.toml`.
@@ -42,7 +50,8 @@ Earlier Drive/Supabase scaffolds are not used by this application.
 
 The Worker integration test uses the Firestore emulator and the actual rules file.
 It checks concurrent numbering, idempotent retry, stale edits, denied anonymous
-and unrelated-user access, and denied counter-only writes. Production tests should
+and unrelated-user access, denied counter-only writes, pending-account denial,
+administrator-only approvals, hashed passwords and session revocation. Production tests should
 not create disposable donation receipts in the real register.
 
 Free quotas still apply. Rate limits and bot verification reduce abuse but cannot

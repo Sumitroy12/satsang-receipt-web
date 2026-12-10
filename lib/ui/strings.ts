@@ -18,6 +18,17 @@ export const Str = {
   sent: t("भेजी", "পাঠানো", "Sent"),
   cancelled: t("रद्द", "বাতিল", "Cancelled"),
   all: t("सभी", "সব", "All"),
+  recentReceipts: t("हाल की रसीदें", "সাম্প্রতিক রসিদ", "Recent receipts"),
+  viewAll: t("सभी देखें", "সব দেখুন", "View all"),
+  todayCollection: t("आज का संग्रह", "আজকের সংগ্রহ", "Today's collection"),
+  firstReceipt: t("अपनी पहली रसीद बनाएँ", "প্রথম রসিদ তৈরি করুন", "Create your first receipt"),
+  emptyReceiptHint: t("दान का विवरण भरें। सहेजते समय रसीद नंबर अपने आप मिलेगा।", "দানের তথ্য লিখুন। সংরক্ষণ করার সময় রসিদ নম্বর দেওয়া হবে।", "Record a donation. A receipt number is assigned when you save."),
+  centralNumberHint: t("रसीद नंबर सहेजते समय मिलेगा।", "সংরক্ষণ করার সময় রসিদ নম্বর দেওয়া হবে।", "Your receipt number is assigned when you save."),
+  paymentDetails: t("भुगतान का विवरण", "পেমেন্টের তথ্য", "Payment details"),
+  searchReceipts: t("नाम, मोबाइल या रसीद नंबर खोजें", "নাম, মোবাইল বা রসিদ নম্বর খুঁজুন", "Search name, phone or receipt number"),
+  noMatches: t("कोई रसीद नहीं मिली", "কোনো রসিদ পাওয়া যায়নি", "No matching receipts"),
+  searchHint: t("दूसरा नाम खोजें या फ़िल्टर बदलें।", "অন্য নাম খুঁজুন বা ফিল্টার পরিবর্তন করুন।", "Try another name or change the filter."),
+  matchingReceipts: t("रसीदें मिलीं", "রসিদ পাওয়া গেছে", "receipts found"),
 
   // New receipt form
   donorDetails: t("दानकर्ता का विवरण", "দাতার তথ্য", "Donor details"),

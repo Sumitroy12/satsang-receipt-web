@@ -9,7 +9,9 @@ import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
 
 function epochDay(d: Date): number {
-  return Math.floor(d.getTime() / 86_400_000);
+  return Math.floor(
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000,
+  );
 }
 function toDateInput(day: number): string {
   return new Date(day * 86_400_000).toISOString().slice(0, 10);
@@ -38,7 +40,10 @@ export default function ReportScreen() {
   function exportCsv() {
     const csv = receiptsToCsv(list, lang);
     const blob = new Blob([csv], { type: "text/csv" });
-    downloadFile(blob, `receipts-${toDateInput(from)}-to-${toDateInput(to)}.csv`);
+    downloadFile(
+      blob,
+      `receipts-${toDateInput(from)}-to-${toDateInput(to)}.csv`,
+    );
     setMessage(Str.exported);
   }
 
@@ -48,12 +53,22 @@ export default function ReportScreen() {
       <div className="screen-body">
         <div className="btn-row">
           <div className="field" style={{ flex: 1 }}>
-            <label>{Str.date.get(lang)} (from)</label>
-            <input type="date" value={toDateInput(from)} onChange={(e) => setFrom(epochDay(new Date(e.target.value)))} />
+            <label htmlFor="report-field-1">{Str.date.get(lang)} (from)</label>
+            <input
+              id="report-field-1"
+              type="date"
+              value={toDateInput(from)}
+              onChange={(e) => setFrom(epochDay(new Date(e.target.value)))}
+            />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label>{Str.date.get(lang)} (to)</label>
-            <input type="date" value={toDateInput(to)} onChange={(e) => setTo(epochDay(new Date(e.target.value)))} />
+            <label htmlFor="report-field-2">{Str.date.get(lang)} (to)</label>
+            <input
+              id="report-field-2"
+              type="date"
+              value={toDateInput(to)}
+              onChange={(e) => setTo(epochDay(new Date(e.target.value)))}
+            />
           </div>
         </div>
 

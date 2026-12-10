@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 globalThis.MockDurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };
 const source = (await readFile(new URL('./worker.js', import.meta.url), 'utf8')).replace("import { DurableObject } from 'cloudflare:workers';", 'const DurableObject = globalThis.MockDurableObject;');
-const { FirebaseGateway } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const { FirebaseGateway, default: worker } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const uid = 'htiCS5C7yggaRU4g654FLaQAX5l2';
 const project = 'demo-satsang';
 function token(sub) { const now = Math.floor(Date.now() / 1000); return Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub, user_id: sub, aud: project, iss: 'https://securetoken.google.com/' + project, iat: now, exp: now + 3600, firebase: { sign_in_provider: 'password' } })).toString('base64url') + '.'; }
@@ -24,6 +24,35 @@ test('shared login rejects invalid/expired sessions and enforces login and read 
   await assert.rejects(g.authorize(session,'staff-ip',false), /Too many requests/);
   g.sql.exec('UPDATE sessions SET expires=0');
   await assert.rejects(g.authorize(session,'fresh-ip',false), /Please sign in/);
+});
+
+test('staff registration requires approval, keeps passwords hashed, and revokes sessions', async () => {
+  const g=gateway();g.env.SHARED_PASSWORD='administrator-secret';g.env.FIREBASE_EMAIL='owner@example.com';
+  const registration={name:'Temple staff',email:' Staff@Example.com ',password:'staff-password-2026'};
+  await g.register(registration,'register-ip');
+  const person=(await g.staffAccounts())[0];
+  assert.equal(person.status,'pending');assert.equal(person.email,'staff@example.com');
+  assert.equal('hash' in person,false);
+  const stored=g.rows('SELECT hash,salt FROM staff')[0];assert.notEqual(stored.hash,registration.password);assert.ok(stored.salt);
+  await assert.rejects(g.login(registration.password,'login-ip','staff@example.com'),/waiting for administrator/);
+  await assert.rejects(g.login('incorrect','bad-ip','staff@example.com'),/incorrect/);
+  await assert.rejects(g.register({...registration,email:'owner@example.com'},'another-ip'),/already has an account/);
+  await assert.rejects(g.register(registration,'another-ip'),/already has an account/);
+  await assert.rejects(g.register({...registration,email:'other@example.com',password:'short'},'another-ip'),/12 to 128/);
+  await g.updateStaff({id:person.id,status:'active'});
+  const session=await g.login(registration.password,'login-ip','staff@example.com');
+  assert.equal((await g.authorize(session,'login-ip',false)).role,'staff');
+  const env={ALLOWED_ORIGIN:'https://mandir.example',GATEWAY:{getByName:()=>g}};
+  const denied=await worker.fetch(new Request('https://api.example/staff',{headers:{Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session}}),env);
+  assert.equal(denied.status,403,'staff cannot list or approve accounts');
+  const deniedWrite=await worker.fetch(new Request('https://api.example/staff',{method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({id:person.id,status:'active'})}),env);
+  assert.equal(deniedWrite.status,403);
+  const admin=await g.login('administrator-secret','admin-ip','owner@example.com');
+  assert.equal((await g.authorize(admin,'admin-ip',false)).role,'admin');
+  await g.updateStaff({id:person.id,status:'disabled'});
+  await assert.rejects(g.authorize(session,'login-ip',false),/Please sign in/);
+  await assert.rejects(g.login(registration.password,'login-ip','staff@example.com'),/does not have access/);
+  await g.signOut(admin);await assert.rejects(g.authorize(admin,'admin-ip',false),/Please sign in/);
 });
 
 test('Firebase gateway and deployed-rule source: concurrency, retries, stale edits, and unauthorized access', async () => {

@@ -2,9 +2,16 @@
 import { useRef, useState } from "react";
 import { LANGS, langLabel } from "../../lib/core/lang";
 import { receiptsToCsv } from "../../lib/core/report";
-import { downloadBackup, readBackupFile, restoreBackup } from "../../lib/data/backup";
+import {
+  downloadBackup,
+  readBackupFile,
+  restoreBackup,
+} from "../../lib/data/backup";
 import { downloadFile } from "../../lib/share/sharing";
-import { downloadTranslationModel, onTranslationProgress } from "../../lib/pdf/translate";
+import {
+  downloadTranslationModel,
+  onTranslationProgress,
+} from "../../lib/pdf/translate";
 import { checkDevPin, sha256 } from "../../lib/ui/devPin";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
@@ -13,7 +20,16 @@ import SimpleHeader from "../ui/SimpleHeader";
 import Sheet from "../ui/Sheet";
 
 export default function SettingsHome() {
-  const { settings, updateSettings, receipts, refreshAll, go, setMessage, busy, setBusy } = useStore();
+  const {
+    settings,
+    updateSettings,
+    receipts,
+    refreshAll,
+    go,
+    setMessage,
+    busy,
+    setBusy,
+  } = useStore();
   const lang = settings.uiLang;
   const restoreInput = useRef<HTMLInputElement>(null);
   const [downloading, setDownloading] = useState(false);
@@ -98,7 +114,10 @@ export default function SettingsHome() {
 
   function onExportAll() {
     const csv = receiptsToCsv(receipts, lang);
-    downloadFile(new Blob([csv], { type: "text/csv" }), `all-receipts-${new Date().toISOString().slice(0, 10)}.csv`);
+    downloadFile(
+      new Blob([csv], { type: "text/csv" }),
+      `all-receipts-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
   }
 
   return (
@@ -109,30 +128,66 @@ export default function SettingsHome() {
           <label>{Str.appLanguage.get(lang)}</label>
           <div className="chip-row">
             {LANGS.map((l) => (
-              <button key={l} className={`chip ${lang === l ? "chip-active" : ""}`} onClick={() => updateSettings((s) => ({ ...s, uiLang: l }))}>
+              <button
+                key={l}
+                className={`chip ${lang === l ? "chip-active" : ""}`}
+                onClick={() => updateSettings((s) => ({ ...s, uiLang: l }))}
+              >
                 {langLabel(l)}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <NavRow icon="print" label={Str.mandirDesign.get(lang)} onClick={() => go({ kind: "design" })} />
-          <NavRow icon="receipt" label={Str.heads.get(lang)} hint={Str.headsManage.get(lang)} onClick={() => go({ kind: "heads" })} />
-          <NavRow icon="edit" label={Str.fieldsManage.get(lang)} hint={Str.fieldsHint.get(lang)} onClick={() => go({ kind: "fields" })} isLast />
+        <div
+          className="card"
+          style={{ display: "flex", flexDirection: "column", gap: 2 }}
+        >
+          <NavRow
+            icon="print"
+            label={Str.mandirDesign.get(lang)}
+            onClick={() => go({ kind: "design" })}
+          />
+          <NavRow
+            icon="receipt"
+            label={Str.heads.get(lang)}
+            hint={Str.headsManage.get(lang)}
+            onClick={() => go({ kind: "heads" })}
+          />
+          <NavRow
+            icon="edit"
+            label={Str.fieldsManage.get(lang)}
+            hint={Str.fieldsHint.get(lang)}
+            onClick={() => go({ kind: "fields" })}
+            isLast
+          />
         </div>
 
         <div className="section-title">{Str.dataBackup.get(lang)}</div>
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div
+          className="card"
+          style={{ display: "flex", flexDirection: "column", gap: 10 }}
+        >
           <span className="hint">
-            {Str.lastBackup.get(lang)}: {settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleDateString() : Str.never.get(lang)}
+            {Str.lastBackup.get(lang)}:{" "}
+            {settings.lastBackupAt
+              ? new Date(settings.lastBackupAt).toLocaleDateString()
+              : Str.never.get(lang)}
           </span>
           <span className="hint">{Str.backupWhat.get(lang)}</span>
-          <button className="btn btn-secondary" disabled={busy} onClick={onBackup}>
+          <button
+            className="btn btn-secondary"
+            disabled={busy}
+            onClick={onBackup}
+          >
             <Icon name="download" size={18} />
             {Str.backup.get(lang)}
           </button>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => setPinPrompt(true)}>
+          <button
+            className="btn btn-secondary"
+            disabled={busy}
+            onClick={() => setPinPrompt(true)}
+          >
             <Icon name="copy" size={18} />
             {Str.restore.get(lang)}
           </button>
@@ -141,13 +196,23 @@ export default function SettingsHome() {
             type="file"
             accept="application/json"
             style={{ display: "none" }}
-            onChange={(e) => e.target.files?.[0] && onRestoreFile(e.target.files[0])}
+            onChange={(e) =>
+              e.target.files?.[0] && onRestoreFile(e.target.files[0])
+            }
           />
           <button className="btn btn-secondary" onClick={onExportAll}>
             <Icon name="download" size={18} />
             {Str.exportAll.get(lang)}
           </button>
-          <button className="btn btn-sm" style={{ width: "100%", background: "none", color: "var(--ink-muted)" }} onClick={() => setChangingPin(true)}>
+          <button
+            className="btn btn-sm"
+            style={{
+              width: "100%",
+              background: "none",
+              color: "var(--ink-muted)",
+            }}
+            onClick={() => setChangingPin(true)}
+          >
             {Str.changePin.get(lang)}
           </button>
         </div>
@@ -162,7 +227,15 @@ export default function SettingsHome() {
           >
             <p className="hint">{Str.restorePinHint.get(lang)}</p>
             <div className="field">
-              <input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onPinSubmit()} />
+              <input
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                aria-label={Str.restorePinTitle.get(lang)}
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && onPinSubmit()}
+              />
             </div>
             <button className="btn btn-primary" onClick={onPinSubmit}>
               {Str.continue_.get(lang)}
@@ -181,16 +254,42 @@ export default function SettingsHome() {
             }}
           >
             <div className="field">
-              <label>{Str.currentPin.get(lang)}</label>
-              <input type="password" inputMode="numeric" autoFocus value={oldPin} onChange={(e) => setOldPin(e.target.value)} />
+              <label htmlFor="settingshome-field-1">
+                {Str.currentPin.get(lang)}
+              </label>
+              <input
+                id="settingshome-field-1"
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                value={oldPin}
+                onChange={(e) => setOldPin(e.target.value)}
+              />
             </div>
             <div className="field">
-              <label>{Str.newPin.get(lang)}</label>
-              <input type="password" inputMode="numeric" value={newPin} onChange={(e) => setNewPin(e.target.value)} />
+              <label htmlFor="settingshome-field-2">
+                {Str.newPin.get(lang)}
+              </label>
+              <input
+                id="settingshome-field-2"
+                type="password"
+                inputMode="numeric"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value)}
+              />
             </div>
             <div className="field">
-              <label>{Str.confirmPin.get(lang)}</label>
-              <input type="password" inputMode="numeric" value={newPin2} onChange={(e) => setNewPin2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onChangePinSubmit()} />
+              <label htmlFor="settingshome-field-3">
+                {Str.confirmPin.get(lang)}
+              </label>
+              <input
+                id="settingshome-field-3"
+                type="password"
+                inputMode="numeric"
+                value={newPin2}
+                onChange={(e) => setNewPin2(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && onChangePinSubmit()}
+              />
             </div>
             <button className="btn btn-primary" onClick={onChangePinSubmit}>
               {Str.save.get(lang)}
@@ -199,15 +298,27 @@ export default function SettingsHome() {
         )}
 
         <div className="section-title">{Str.translation.get(lang)}</div>
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div
+          className="card"
+          style={{ display: "flex", flexDirection: "column", gap: 10 }}
+        >
           <span className="hint">{Str.translationHint.get(lang)}</span>
           {downloading && (
             <div className="progress-bar">
-              <div className="fill" style={{ transform: `scaleX(${progress})` }} />
+              <div
+                className="fill"
+                style={{ transform: `scaleX(${progress})` }}
+              />
             </div>
           )}
-          <button className="btn btn-secondary" disabled={downloading} onClick={onTranslate}>
-            {downloading ? Str.translationDownloading.get(lang) : Str.translation.get(lang)}
+          <button
+            className="btn btn-secondary"
+            disabled={downloading}
+            onClick={onTranslate}
+          >
+            {downloading
+              ? Str.translationDownloading.get(lang)
+              : Str.translation.get(lang)}
           </button>
         </div>
       </div>
@@ -215,9 +326,28 @@ export default function SettingsHome() {
   );
 }
 
-function NavRow({ icon, label, hint, onClick, isLast }: { icon: IconName; label: string; hint?: string; onClick: () => void; isLast?: boolean }) {
+function NavRow({
+  icon,
+  label,
+  hint,
+  onClick,
+  isLast,
+}: {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  isLast?: boolean;
+}) {
   return (
-    <div className="nav-row" style={{ padding: "12px 0", borderBottom: isLast ? "none" : "1px solid var(--line)" }} onClick={onClick}>
+    <button
+      className="nav-row"
+      style={{
+        padding: "12px 0",
+        borderBottom: isLast ? "none" : "1px solid var(--line)",
+      }}
+      onClick={onClick}
+    >
       <div className="nav-icon">
         <Icon name={icon} size={19} />
       </div>
@@ -228,6 +358,6 @@ function NavRow({ icon, label, hint, onClick, isLast }: { icon: IconName; label:
       <span className="chevron">
         <Icon name="chevron" size={18} />
       </span>
-    </div>
+    </button>
   );
 }

@@ -1,46 +1,42 @@
 # Mandir Receipt (web)
 
-Donation receipt app for Satsang Sri Mandir — Hindi / Bengali / English. A browser-only PWA:
-no server, no account, no internet needed after the first visit. All data (receipts, settings,
-heads, fields) lives in this browser's IndexedDB; backup/restore is a JSON file you keep yourself.
+Shared donation receipt register for Satsang Sri Mandir in Hindi, Bengali and
+English. Staff register with individual credentials and receive administrator
+approval before accessing receipts.
 
 Live: https://sumitroy12.github.io/satsang-receipt-web/
 
 ## Stack
 
-- Next.js static export (`output: "export"`) — no server code anywhere.
-- IndexedDB (`idb`) for all data.
-- Canvas → `jsPDF` for the receipt PDF, matching the Android app's vintage design.
-- `next/font/local` for self-hosted Devanagari/Bengali/serif fonts (GitHub Pages–subpath safe).
-- `@huggingface/transformers` for optional English→Hindi translation (downloads once, ~29 MB).
-- Web Share API for sending the PDF to WhatsApp; falls back to download elsewhere.
+- Next.js static export and React on GitHub Pages.
+- Cloudflare Worker and SQLite Durable Object for accounts, sessions, request
+  limits and shared temple configuration.
+- Firebase Firestore for receipts, immutable save operations and atomic numbering.
+- IndexedDB for pending save operations and legacy local data.
+- Canvas and jsPDF for the existing receipt PDF; Web Share and download for sharing.
+- Self-hosted Hindi/Bengali/serif fonts and optional English-to-Hindi translation.
 
 ## Develop
 
-```bash
-npm install
-npm run dev
-```
-
-The app is served under `/satsang-receipt-web` even in dev (see `next.config.ts`), matching the
-GitHub Pages project-page URL — open `http://localhost:3000/satsang-receipt-web/`.
+Run `npm install`, then `npm run dev`. Open
+`http://localhost:3000/satsang-receipt-web/` (the GitHub Pages base path also applies
+in development). Production builds use `npm run build`.
 
 ## Deploy
 
-Push to `main` — `.github/workflows/deploy.yml` builds and publishes to GitHub Pages automatically.
-No manual steps.
+Push to `main` to build and publish the frontend through the GitHub Pages workflow.
+Deploy Worker changes separately from `cloudflare/firebase-worker`. Keep all secret
+credentials out of the repository. See [backend setup](docs/SHARED_REGISTER.md).
 
-## Known limits
+## Interface
 
-- Translation covers English → Hindi only (no small enough Bengali model exists yet); Bengali
-  fields print only what the user actually typed.
-- The PDF page is a high-resolution raster image embedded in a one-page PDF, not vector text —
-  a deliberate trade-off for a browser-only build (see `lib/pdf/buildReceiptPdf.ts`).
-- The Restore action is gated by a PIN (`lib/ui/devPin.ts`) so only the app's maker can wipe a
-  mandir's data by mistake; changeable from Settings. This is a UX speed bump, not real security —
-  there's no server to enforce it against someone who opens devtools.
-# Shared backend
+[DESIGN.md](DESIGN.md) records UI colors, typography and responsive patterns.
+[PRODUCT.md](PRODUCT.md) records roles, workflows and deployment constraints.
+The app redesign does not change the printed receipt template.
 
-The frontend stays on GitHub Pages. Receipt data, shared configuration, and central
-numbering now use Firebase through a protected Cloudflare gateway. See
-[shared register setup](docs/SHARED_REGISTER.md) for access, deployment, and checks.
+## Limits
+
+Receipt saves require a connection. Existing local receipts are not automatically
+migrated, and local restore cannot overwrite the shared register. Free service
+quotas apply. PDF output is a raster page embedded in a PDF. Optional translation
+covers English to Hindi; Bengali fields use staff-entered text.
