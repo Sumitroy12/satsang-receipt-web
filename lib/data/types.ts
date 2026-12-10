@@ -49,7 +49,9 @@ export interface FieldDef {
   atSignature: boolean;
 }
 
-export function fieldLabel(f: Pick<FieldDef, "labelHi" | "labelBn" | "labelEn">): Text3 {
+export function fieldLabel(
+  f: Pick<FieldDef, "labelHi" | "labelBn" | "labelEn">,
+): Text3 {
   return new Text3(f.labelHi, f.labelBn, f.labelEn);
 }
 
@@ -141,8 +143,10 @@ export interface Settings {
   showSignature: boolean;
   paperA6: boolean;
   uiLang: LangCode;
+  languagePreferenceVersion?: number;
+  templePhotoDataUrl: string;
   lastBackupAt: number;
-  /** Data URL of the uploaded logo / Thakur portrait override. Empty = the bundled default. */
+  /** Legacy receipt photo, retained for backup compatibility; templePhotoDataUrl is the active photo. */
   logoDataUrl: string;
   /** Data URL of the uploaded signature image. */
   signatureDataUrl: string;
@@ -153,8 +157,16 @@ export interface Settings {
 export function defaultSettings(): Settings {
   return {
     setupDone: false,
-    mandirName: new Text3("सत्संग श्री मंदिर", "সৎসঙ্গ শ্রী মন্দির", "Satsang Sri Mandir"),
-    greeting: new Text3("वन्दे पुरुषोत्तमम् · जय गुरु", "বন্দে পুরুষোত্তমম্ · জয়গুরু", "Bande Purushottamam · Joyguru"),
+    mandirName: new Text3(
+      "सत्संग श्री मंदिर",
+      "সৎসঙ্গ শ্রী মন্দির",
+      "Satsang Sri Mandir",
+    ),
+    greeting: new Text3(
+      "वन्दे पुरुषोत्तमम् · जय गुरु",
+      "বন্দে পুরুষোত্তমম্ · জয়গুরু",
+      "Bande Purushottamam · Joyguru",
+    ),
     address: new Text3(""),
     footer: new Text3(""),
     prefix: "SR",
@@ -166,7 +178,9 @@ export function defaultSettings(): Settings {
     showAddress: true,
     showSignature: true,
     paperA6: false,
-    uiLang: "hi",
+    uiLang: "en",
+    languagePreferenceVersion: 1,
+    templePhotoDataUrl: "",
     lastBackupAt: 0,
     logoDataUrl: "",
     signatureDataUrl: "",

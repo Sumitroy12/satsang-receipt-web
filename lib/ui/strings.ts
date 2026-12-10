@@ -88,6 +88,14 @@ export const Str = {
 
   // Settings
   appLanguage: t("ऐप की भाषा", "অ্যাপের ভাষা", "App language"),
+  templePhoto: t("श्री मंदिर की तस्वीर", "শ্রী মন্দিরের ছবি", "Sri Mandir photo"),
+  templePhotoHint: t("अपलोड की गई तस्वीर साइन-इन, होम और रसीद पर दिखेगी। तस्वीर न होने पर देवघर की तस्वीर दिखेगी।", "আপলোড করা ছবি সাইন-ইন, হোম ও রসিদে দেখানো হবে। ছবি না থাকলে দেওঘরের ছবি দেখানো হবে।", "Your uploaded photo appears on sign-in, home and receipts. Deoghar is the default."),
+  defaultTemplePhoto: t("देवघर की तस्वीर रखें", "দেওঘরের ছবি ব্যবহার করুন", "Use default Deoghar photo"),
+  savingPhoto: t("तस्वीर सहेज रहे हैं…", "ছবি সংরক্ষণ হচ্ছে…", "Saving mandir photo…"),
+  translationPacks: t("रसीद के लिए अनुवाद", "রসিদের জন্য অনুবাদ", "Receipt translation packs"),
+  translationPacksHint: t("हिंदी या बंगाली के लिए अलग पैक डाउनलोड करें। इस डिवाइस पर कैश होने के बाद अनुवाद बिना इंटरनेट चलता है। नाम और संदर्भ संख्या नहीं बदलते। प्रीव्यू जाँच लें।", "হিন্দি বা বাংলার জন্য আলাদা প্যাক ডাউনলোড করুন। এই ডিভাইসে ক্যাশ হওয়ার পরে অনুবাদ অফলাইনে চলে। নাম ও রেফারেন্স নম্বর বদলায় না। প্রিভিউ দেখে নিন।", "Download Hindi or Bengali separately. Translation works offline while the model stays cached on this device. Names and reference numbers stay as entered. Check the preview before saving."),
+  optional: t("वैकल्पिक", "ঐচ্ছিক", "Optional"),
+  downloadPack: t("डाउनलोड करें", "ডাউনলোড করুন", "Download pack"),
   mandirDesign: t("मंदिर और रसीद डिज़ाइन", "মন্দির ও রসিদ ডিজাইন", "Mandir and receipt design"),
   mandirName: t("मंदिर का नाम", "মন্দিরের নাম", "Mandir name"),
   greeting: t("ऊपर की पंक्ति", "উপরের লাইন", "Top line"),

@@ -2,14 +2,14 @@
 name: Satsang receipt register
 description: A calm shared workspace for mandir staff.
 colors:
-  primary: "#20584b"
-  primary-deep: "#163f36"
-  background: "#f5f6f2"
+  primary: "#861622"
+  primary-deep: "#64101c"
+  background: "#fcf5e8"
   surface: "#ffffff"
-  surface-alt: "#edf1eb"
-  ink: "#243d35"
-  muted: "#63716a"
-  line: "#dce3dc"
+  surface-alt: "#f5e8d5"
+  ink: "#4a2423"
+  muted: "#79625a"
+  line: "#e8d7c0"
   pending: "#875519"
   cancelled: "#b34038"
 typography:
@@ -42,12 +42,12 @@ components:
 # Design system: Satsang
 
 ## Overview
-The register is a working surface for temple staff. Quiet green actions, pale
+The register is a working surface for temple staff. Sindoor maroon actions, warm cream
 paper surfaces and readable donor details take priority. Login uses a serif brand
 voice; forms, data and navigation use a compact sans serif system.
 
 ## Colors
-Deep green identifies primary actions and selected navigation. Sage separates the
+Sindoor maroon identifies primary actions and selected navigation. Warm genda tones separate the
 daily summary and donation total. Amber means pending delivery; red identifies
 cancelled receipts, errors or access removal. Color always accompanies text.
 
@@ -78,6 +78,8 @@ amount sections. Password visibility is explicit. Registration explains approval
 before submission. Staff access appears only for the administrator.
 
 ## Do's and Don'ts
-Keep existing PDF output independent of the app's palette. Use real stored data,
+Use the mandir photo consistently on sign-in, home and receipts. Use real stored data,
 not illustrative metrics. Keep loading, pending, error and empty states legible.
 Respect reduced motion and browser zoom. Preserve each supported language.
+
+The owner requested a Satsang/Sri Mandir identity instead of the previous corporate green. Use the existing greeting, serif mandir name and a real Deoghar Satsang Ashram image. An uploaded mandir photo replaces the default on sign-in, home and receipts. Image credits remain visible for the licensed default. English is the default; Hindi and Bengali remain secondary options.

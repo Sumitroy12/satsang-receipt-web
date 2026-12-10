@@ -8,10 +8,7 @@ import {
   restoreBackup,
 } from "../../lib/data/backup";
 import { downloadFile } from "../../lib/share/sharing";
-import {
-  downloadTranslationModel,
-  onTranslationProgress,
-} from "../../lib/pdf/translate";
+import TranslationPacks from "../TranslationPacks";
 import { checkDevPin, sha256 } from "../../lib/ui/devPin";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
@@ -32,27 +29,12 @@ export default function SettingsHome() {
   } = useStore();
   const lang = settings.uiLang;
   const restoreInput = useRef<HTMLInputElement>(null);
-  const [downloading, setDownloading] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [pinPrompt, setPinPrompt] = useState(false);
   const [pin, setPin] = useState("");
   const [changingPin, setChangingPin] = useState(false);
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [newPin2, setNewPin2] = useState("");
-
-  async function onTranslate() {
-    setDownloading(true);
-    setProgress(0);
-    const off = onTranslationProgress(setProgress);
-    try {
-      const ok = await downloadTranslationModel();
-      setMessage(ok ? Str.translationReady : Str.translationFailed);
-    } finally {
-      off();
-      setDownloading(false);
-    }
-  }
 
   async function onBackup() {
     setBusy(true);
@@ -297,30 +279,7 @@ export default function SettingsHome() {
           </Sheet>
         )}
 
-        <div className="section-title">{Str.translation.get(lang)}</div>
-        <div
-          className="card"
-          style={{ display: "flex", flexDirection: "column", gap: 10 }}
-        >
-          <span className="hint">{Str.translationHint.get(lang)}</span>
-          {downloading && (
-            <div className="progress-bar">
-              <div
-                className="fill"
-                style={{ transform: `scaleX(${progress})` }}
-              />
-            </div>
-          )}
-          <button
-            className="btn btn-secondary"
-            disabled={downloading}
-            onClick={onTranslate}
-          >
-            {downloading
-              ? Str.translationDownloading.get(lang)
-              : Str.translation.get(lang)}
-          </button>
-        </div>
+        <TranslationPacks />
       </div>
     </>
   );

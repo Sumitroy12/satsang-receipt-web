@@ -138,6 +138,12 @@ export class FirebaseGateway extends DurableObject {
     const row=this.rows('SELECT value FROM configuration WHERE name=?',kind)[0];
     return row?JSON.parse(row.value):(kind==='heads'?this.defaultHeads():kind==='fields'?[]:null);
   }
+  async branding(ip) {
+    this.limit('branding:'+ip,60);
+    const settings=await this.config('settings');
+    const photo=settings?.templePhotoDataUrl;
+    return {templePhotoDataUrl:typeof photo==='string'&&photo.length<=180000&&/^data:image\/(jpeg|png|webp);base64,/.test(photo)?photo:''};
+  }
   async saveConfig(body) {
     const kind=body?.kind;
     if(!['settings','head','field','deleteHead','deleteField'].includes(kind))throw new ApiError(400,'Invalid configuration operation');
@@ -223,7 +229,8 @@ export default {
       else{
         if(!cors.Vary)throw new ApiError(403,'Origin denied');
         const gateway=env.GATEWAY.getByName('mandir-main');const ip=request.headers.get('CF-Connecting-IP')||'unknown';
-        if(['/login','/register'].includes(url.pathname)&&request.method==='POST'){
+        if(url.pathname==='/branding'&&request.method==='GET')response=reply(await gateway.branding(ip));
+        else if(['/login','/register'].includes(url.pathname)&&request.method==='POST'){
           const body=await jsonBody(request);if(typeof body.password!=='string'||body.password.length>200||typeof body.turnstileToken!=='string'||body.turnstileToken.length>2048)throw new ApiError(400,'Complete the login verification');
           const verification=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.turnstileToken,remoteip:ip}),signal:AbortSignal.timeout(15000)});
           const check=await verification.json();if(!check.success||check.hostname!==new URL(env.ALLOWED_ORIGIN).hostname||check.action!=='staff_login')throw new ApiError(403,'Login verification failed. Please try again.');

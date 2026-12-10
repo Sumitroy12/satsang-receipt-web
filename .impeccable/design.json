@@ -3,10 +3,10 @@
   "mode": "operate",
   "source": "app/globals.css",
   "colors": {
-    "primary": "#20584b", "primaryDeep": "#163f36",
-    "background": "#f5f6f2", "surface": "#ffffff", "surfaceAlt": "#edf1eb",
-    "ink": "#243d35", "muted": "#63716a", "line": "#dce3dc",
-    "pending": "#875519", "cancelled": "#b34038", "placeholder": "#657268"
+    "primary": "#861622", "primaryDeep": "#64101c",
+    "background": "#fcf5e8", "surface": "#ffffff", "surfaceAlt": "#f5e8d5",
+    "ink": "#4a2423", "muted": "#79625a", "line": "#e8d7c0",
+    "pending": "#875519", "cancelled": "#b34038", "placeholder": "#786057"
   },
   "radii": { "small": "9px", "medium": "14px", "large": "20px" },
   "layout": { "maxWidth": "1180px", "mobileBreakpoint": "760px", "desktopGutter": "32px", "mobileGutter": "20px" },

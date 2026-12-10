@@ -3,7 +3,7 @@ import { FONT_VARIABLES } from "./receiptFonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "मंदिर रसीद — Mandir Receipt",
+  title: "Satsang Sri Mandir — Receipt Register",
   description: "The shared donation receipt register for Satsang Sri Mandir.",
   manifest: "manifest.json",
   icons: {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "मंदिर रसीद",
+    title: "Satsang Sri Mandir",
     statusBarStyle: "black-translucent",
   },
 };
@@ -20,12 +20,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#20584b",
+  themeColor: "#861622",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="hi" className={FONT_VARIABLES}>
+    <html lang="en" className={FONT_VARIABLES}>
       <body>{children}</body>
     </html>
   );

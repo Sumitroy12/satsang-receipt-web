@@ -1,17 +1,32 @@
 {
-  "name": "मंदिर रसीद — Mandir Receipt",
-  "short_name": "मंदिर रसीद",
-  "description": "Satsang Sri Mandir ke liye donation receipts — Hindi, Bengali, English. Offline chalta hai.",
+  "name": "Satsang Sri Mandir — Receipt Register",
+  "short_name": "Sri Mandir",
+  "description": "The shared donation receipt register for Satsang Sri Mandir. English, Hindi and Bengali.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f7f1ee",
-  "theme_color": "#7a1030",
-  "lang": "hi",
+  "background_color": "#fcf5e8",
+  "theme_color": "#861622",
+  "lang": "en",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

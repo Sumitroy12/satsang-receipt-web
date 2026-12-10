@@ -1,32 +1,32 @@
 :root {
-  --sindoor: #20584b;
-  --sindoor-deep: #163f36;
-  --sindoor-soft: #dcebe4;
-  --genda: #bd6d2a;
-  --genda-deep: #a05920;
+  --sindoor: #861622;
+  --sindoor-deep: #64101c;
+  --sindoor-soft: #f3dfd3;
+  --genda: #b46620;
+  --genda-deep: #96501b;
   --on-genda: #fff;
-  --ink: #243d35;
-  --ink-muted: #63716a;
-  --surface: #f5f6f2;
-  --surface-alt: #edf1eb;
+  --ink: #4a2423;
+  --ink-muted: #79625a;
+  --surface: #fcf5e8;
+  --surface-alt: #f5e8d5;
   --card: #fff;
-  --line: #dce3dc;
+  --line: #e8d7c0;
   --on-primary: #fff;
   --header-accent: #fff;
-  --status-sent: #236b4b;
+  --status-sent: #3f6a43;
   --status-pending: #875519;
   --status-cancelled: #b34038;
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 9px;
-  --shadow-sm: 0 2px 6px -3px #263f351f;
-  --shadow-md: 0 10px 30px -14px #263f3530;
-  --shadow-lg: 0 22px 60px -20px #263f3540;
+  --shadow-sm: 0 2px 6px -3px #642a201a;
+  --shadow-md: 0 10px 30px -14px #642a2029;
+  --shadow-lg: 0 22px 60px -20px #642a2038;
   color-scheme: light;
 }
 * {
   box-sizing: border-box;
-  scrollbar-color: #c3cec5 transparent;
+  scrollbar-color: #d1baa2 transparent;
   scrollbar-width: thin;
 }
 html {
@@ -122,8 +122,8 @@ a {
   text-underline-offset: 4px;
 }
 ::selection {
-  background: #d8e8dd;
-  color: #173d32;
+  background: #eed5b9;
+  color: #64101c;
 }
 :focus-visible {
   outline: 3px solid #b86b2b;
@@ -218,7 +218,7 @@ a {
 .connection-dot {
   width: 7px;
   height: 7px;
-  background: #3a8259;
+  background: #53764a;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -268,9 +268,9 @@ a {
   overflow-wrap: anywhere;
 }
 .success-alert {
-  background: #eaf4ed;
-  color: #235a3c;
-  border-color: #bed7c6;
+  background: #f0f3e6;
+  color: #3e5f36;
+  border-color: #c8d6bc;
 }
 .toolbar-error {
   max-width: 1116px;
@@ -302,10 +302,10 @@ a {
   font-weight: 600;
 }
 .bottom-nav button:hover {
-  background: #e9eee8;
+  background: #f7ead5;
 }
 .bottom-nav button.active {
-  background: #e1ebe3;
+  background: #f2e2c9;
   color: var(--sindoor);
 }
 .nav-icon {
@@ -420,7 +420,7 @@ a {
   text-align: center;
 }
 .btn:hover:not(:disabled) {
-  background: #e3eae1;
+  background: #eedec3;
 }
 .btn-primary {
   background: var(--sindoor);
@@ -437,7 +437,7 @@ a {
 }
 .btn-secondary:hover:not(:disabled) {
   background: var(--surface-alt);
-  border-color: #b8cabb;
+  border-color: #ccb495;
 }
 .btn-danger {
   color: var(--status-cancelled);
@@ -473,7 +473,7 @@ a {
 .field label {
   font-size: 13px;
   font-weight: 600;
-  color: #475e51;
+  color: #705247;
 }
 .field input,
 .field textarea,
@@ -486,7 +486,7 @@ a {
   font-size: 16px;
   background: #fff;
   color: var(--ink);
-  border: 1px solid #cfd9d0;
+  border: 1px solid #dcc7ae;
   border-radius: 8px;
   transition:
     border-color 0.18s,
@@ -498,7 +498,7 @@ a {
 }
 .field input::placeholder,
 .field textarea::placeholder {
-  color: #657268;
+  color: #786057;
 }
 .field input:focus,
 .field textarea:focus,
@@ -524,11 +524,11 @@ a {
   color: var(--ink-muted);
 }
 .chip:hover {
-  border-color: #8aab95;
+  border-color: #bd916a;
 }
 .chip.chip-active {
-  background: #e7efe6;
-  border-color: #9dbba5;
+  background: #f5e4cb;
+  border-color: #c9a479;
   color: var(--sindoor);
 }
 .home-layout {
@@ -547,12 +547,12 @@ a {
   gap: 18px;
 }
 .daily-summary {
-  background: #e7eee3;
+  background: #f5e7cd;
   border-radius: 14px;
   padding: 25px;
 }
 .daily-summary > span {
-  color: #53684f;
+  color: #7c523b;
   font-size: 13px;
 }
 .daily-summary .amount {
@@ -567,8 +567,8 @@ a {
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #546c51;
-  border-top: 1px solid #ccd9c6;
+  color: #7c523b;
+  border-top: 1px solid #e4cda7;
   padding-top: 15px;
   margin-top: 18px;
 }
@@ -627,7 +627,7 @@ a {
   border-radius: 0;
 }
 .receipt-item:hover {
-  background: #f6f8f3;
+  background: #fdf6eb;
 }
 .receipt-item:last-child {
   border-bottom: 0;
@@ -639,8 +639,8 @@ a {
   place-items: center;
   flex-shrink: 0;
   border-radius: 9px;
-  background: #eff2e9;
-  color: #62744d;
+  background: #f6e9d1;
+  color: #885621;
   font-size: 16px;
   font-weight: 600;
 }
@@ -710,7 +710,7 @@ a {
   gap: 12px;
 }
 .empty-state > svg {
-  color: #83977b;
+  color: #a48659;
   margin-bottom: 3px;
 }
 .empty-state h3 {
@@ -853,7 +853,7 @@ a {
   text-align: right;
   padding: 9px 12px 9px 27px;
   min-height: 43px;
-  border: 1px solid #cfd9d0;
+  border: 1px solid #dcc7ae;
   border-radius: 8px;
   background: #fff;
   color: var(--ink);
@@ -867,8 +867,8 @@ a {
   gap: 15px;
   border-radius: 12px;
   padding: 20px 22px;
-  background: #e5eddf;
-  color: #344b2c;
+  background: #f5e5c7;
+  color: #784222;
   font-size: 14px;
 }
 .total-row .amount {
@@ -880,7 +880,7 @@ a {
 .form-aside .total-row {
   margin: 0 -25px -25px;
   border-radius: 0 0 14px 14px;
-  border-top: 1px solid #d4dfcb;
+  border-top: 1px solid #e3cba1;
 }
 .form-actions {
   display: flex;
@@ -981,7 +981,7 @@ a {
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
-  background: #253f35;
+  background: #641b26;
   color: #fff;
   padding: 13px 20px;
   border-radius: 10px;
@@ -994,7 +994,7 @@ a {
 .overlay {
   position: fixed;
   inset: 0;
-  background: #172b2559;
+  background: #3f181b59;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1056,7 +1056,7 @@ a {
   height: 27px;
   border: 0;
   border-radius: 20px;
-  background: #c3cfc3;
+  background: #d4c2aa;
   flex-shrink: 0;
 }
 .switch.on {
@@ -1070,7 +1070,7 @@ a {
   left: 3px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 3px #17362b33;
+  box-shadow: 0 1px 3px #64101c33;
   transition: transform 0.18s;
 }
 .switch.on .knob {
@@ -1379,7 +1379,7 @@ a {
     border-radius: 9px;
   }
   .bottom-nav button.active {
-    background: #e8efe5;
+    background: #f3e4cf;
   }
   .app-header {
     padding: 27px 0 24px;
@@ -1672,7 +1672,7 @@ a {
   overflow: visible;
 }
 .sheet-dialog::backdrop {
-  background: #172b2566;
+  background: #3f181b66;
 }
 .sheet-dialog .sheet {
   width: 100%;
@@ -1689,7 +1689,7 @@ a {
   flex-shrink: 0;
 }
 .dialog-close:hover {
-  background: #dfe8dc;
+  background: #ead6ba;
 }
 @media (max-width: 760px) {
   .sheet-dialog {
@@ -1717,4 +1717,194 @@ button.head-name {
 }
 button.head-name:hover {
   color: var(--sindoor);
+}
+
+/* The mandir image and paper tones carry the identity; forms keep their familiar layout. */
+body {
+  background: var(--surface);
+}
+.brand strong {
+  color: var(--sindoor);
+}
+.brand-mark {
+  background: var(--sindoor);
+  border-radius: 50%;
+}
+.brand-caption {
+  color: var(--ink-muted);
+}
+.bottom-nav {
+  border-bottom: 1px solid #d9b77f;
+}
+.app-header h1,
+.simple-header h1,
+.section-heading h2 {
+  font-family:
+    var(--font-serif), var(--font-devanagari), var(--font-bengali), serif;
+}
+.app-header {
+  padding-bottom: 20px;
+}
+.app-header .top-line {
+  color: #92551f;
+  margin: 0 0 8px;
+}
+.satsang-greeting {
+  color: #95541c !important;
+  font-size: 13px !important;
+  font-weight: 600;
+  margin: 0 0 16px !important;
+  letter-spacing: 0.01em;
+}
+.auth-layout {
+  max-width: 1050px;
+  gap: 64px;
+  padding: 36px 0;
+}
+.auth-story h1 {
+  font-size: 44px;
+  max-width: none;
+  color: var(--sindoor);
+}
+.auth-story h1 em {
+  color: var(--sindoor);
+  font-style: normal;
+}
+.auth-story > p {
+  margin: 15px 0 24px;
+}
+.auth-card {
+  border-top: 2px solid #bd883d;
+}
+.temple-photo {
+  margin: 0;
+  min-width: 0;
+}
+.temple-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.85;
+  object-fit: cover;
+  object-position: center 55%;
+  border-radius: 12px;
+}
+.temple-photo figcaption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+  padding-top: 9px;
+}
+.temple-photo figcaption span {
+  font-size: 10px;
+}
+.temple-photo a {
+  color: inherit;
+}
+.auth-story .temple-photo img {
+  aspect-ratio: 1.8;
+}
+.home-temple-photo {
+  margin-bottom: 26px;
+}
+.home-temple-photo img {
+  aspect-ratio: 4.4;
+  object-position: center 52%;
+}
+.daily-summary {
+  border-top: 1px solid #dab782;
+}
+.photo-settings,
+.translation-packs {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.photo-settings h2,
+.translation-packs h2 {
+  font-size: 18px;
+}
+.photo-settings .temple-photo {
+  max-width: 520px;
+}
+.translation-pack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.translation-pack strong {
+  font-size: 14px;
+}
+.translation-pack .hint {
+  margin-top: 3px;
+}
+.translation-pack .btn {
+  flex-shrink: 0;
+}
+.download-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.download-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--sindoor);
+}
+@media (max-width: 760px) {
+  .auth-layout {
+    gap: 27px;
+    padding: 30px 0;
+  }
+  .auth-story h1 {
+    font-size: 35px;
+  }
+  .auth-story h1 br {
+    display: none;
+  }
+  .auth-story h1 em:before {
+    content: " ";
+  }
+  .auth-story > p {
+    margin: 12px 0 20px;
+  }
+  .satsang-greeting {
+    margin-bottom: 10px !important;
+    font-size: 12px !important;
+  }
+  .auth-story .temple-photo img {
+    aspect-ratio: 2.4;
+  }
+  .temple-photo figcaption {
+    font-size: 10px;
+  }
+  .temple-photo figcaption span {
+    font-size: 9px;
+  }
+  .home-temple-photo {
+    margin-bottom: 24px;
+  }
+  .home-temple-photo img {
+    aspect-ratio: 2.6;
+  }
+  .app-header h1 {
+    font-size: 25px;
+  }
+  .translation-pack {
+    align-items: flex-start;
+  }
+  .translation-pack .btn {
+    padding: 8px 10px;
+    font-size: 12px;
+    min-height: 42px;
+  }
 }

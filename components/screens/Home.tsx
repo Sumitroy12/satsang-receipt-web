@@ -3,6 +3,7 @@ import { formatMoney } from "../../lib/core/money";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
 import Icon from "../ui/Icon";
+import TemplePhoto from "../ui/TemplePhoto";
 
 function todayEpochDay(): number {
   const d = new Date();
@@ -28,9 +29,9 @@ export default function Home() {
   return (
     <>
       <header className="app-header">
-        <div>
-          <h1>{settings.mandirName.get(lang)}</h1>
+        <div className="mandir-heading">
           <p className="top-line">{settings.greeting.get(lang)}</p>
+          <h1>{settings.mandirName.get(lang)}</h1>
         </div>
         <time
           className="header-date"
@@ -45,6 +46,10 @@ export default function Home() {
           })}
         </time>
       </header>
+      <TemplePhoto
+        photo={settings.templePhotoDataUrl}
+        className="home-temple-photo"
+      />
       <div className="home-layout screen-body">
         <section
           className="home-main"

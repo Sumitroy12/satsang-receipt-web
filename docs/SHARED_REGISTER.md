@@ -57,3 +57,9 @@ not create disposable donation receipts in the real register.
 Free quotas still apply. Rate limits and bot verification reduce abuse but cannot
 guarantee availability under every DDoS attack. Free Firestore managed backups are
 not enabled; staff can export the application backup from its existing UI.
+
+## Mandir branding and languages
+
+English is the default for old unversioned settings and new installs. An explicit later Hindi/Bengali choice is retained. Shared `templePhotoDataUrl` stores a compressed uploaded photo. The bounded, rate-limited public `/branding` endpoint returns only that photo for sign-in; it excludes all other settings. Home and receipts share the image, falling back to the licensed Deoghar photo. Its attribution is in `public/assets/CREDITS.md`, the UI and generated PDFs.
+
+Optional Hindi and Bengali translation packs are downloaded independently to each browser. Both use pinned Apache-2.0 Udgam Labs Paar models (~29 MB model files each, plus the shared runtime), cached by Transformers.js. Downloads never consume the application's Firestore quota. Previously enabled packs reopen from browser cache when needed. If translation fails or no pack was requested, English remains visible. Names and reference numbers are never machine-translated.

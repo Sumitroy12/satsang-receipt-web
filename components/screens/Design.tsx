@@ -4,6 +4,7 @@ import { LANGS, LangCode, langLabel } from "../../lib/core/lang";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
+import TemplePhotoSettings from "../TemplePhotoSettings";
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -20,15 +21,9 @@ export default function DesignScreen({
   firstRun?: boolean;
 }) {
   const { settings, updateSettings, tab, back, canGoBack } = useStore();
-  const [editLang, setEditLang] = useState<LangCode>("hi");
+  const [editLang, setEditLang] = useState<LangCode>("en");
   const lang = settings.uiLang;
 
-  // ponytail: no image resize/compression before storing as a data URL. Add a canvas downscale
-  // step if a phone photo turns out to bloat the backup file noticeably.
-  async function onLogo(file: File) {
-    const dataUrl = await readAsDataUrl(file);
-    await updateSettings((s) => ({ ...s, logoDataUrl: dataUrl }));
-  }
   async function onSignature(file: File) {
     const dataUrl = await readAsDataUrl(file);
     await updateSettings((s) => ({ ...s, signatureDataUrl: dataUrl }));
@@ -43,6 +38,7 @@ export default function DesignScreen({
         onBack={firstRun ? undefined : canGoBack ? back : undefined}
       />
       <div className="screen-body">
+        <TemplePhotoSettings />
         {firstRun && <div className="hint">{Str.firstRunHint.get(lang)}</div>}
         <div className="field">
           <label>Fill in</label>
@@ -128,15 +124,6 @@ export default function DesignScreen({
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="design-field-6">{Str.logo.get(lang)}</label>
-          <input
-            id="design-field-6"
-            type="file"
-            accept="image/*"
-            onChange={(e) => e.target.files?.[0] && onLogo(e.target.files[0])}
-          />
-        </div>
         <div className="field">
           <label htmlFor="design-field-7">{Str.signature.get(lang)}</label>
           <input

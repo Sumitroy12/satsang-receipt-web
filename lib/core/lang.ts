@@ -1,7 +1,7 @@
 // Three languages the receipt and app support. Mirrors the Android app's core/Lang.kt.
 export type LangCode = "hi" | "bn" | "en";
 
-export const LANGS: LangCode[] = ["hi", "bn", "en"];
+export const LANGS: LangCode[] = ["en", "hi", "bn"];
 
 export function langLabel(lang: LangCode): string {
   switch (lang) {
@@ -14,7 +14,7 @@ export function langLabel(lang: LangCode): string {
   }
 }
 
-/** Text held in all three languages. `get` falls back hi -> bn -> en for app UI (never blank);
+/** Text held in all three languages. `get` falls back en -> hi -> bn for app UI (never blank);
  *  `exact` returns only the chosen language ("" if that language is blank) for what gets PRINTED. */
 export class Text3 {
   constructor(
@@ -26,7 +26,7 @@ export class Text3 {
   get(lang: LangCode): string {
     const v = this.exact(lang);
     if (v) return v;
-    return this.hi || this.bn || this.en;
+    return this.en || this.hi || this.bn;
   }
 
   exact(lang: LangCode): string {

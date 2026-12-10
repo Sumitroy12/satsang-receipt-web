@@ -26,6 +26,14 @@ test('shared login rejects invalid/expired sessions and enforces login and read 
   await assert.rejects(g.authorize(session,'fresh-ip',false), /Please sign in/);
 });
 
+test('public mandir branding exposes only a bounded photo, never private settings', async () => {
+  const g=gateway();
+  await g.saveConfig({kind:'settings',value:{templePhotoDataUrl:'data:image/jpeg;base64,dGVzdA==',devPinHash:'private-pin-hash',signatureDataUrl:'private-signature',uiLang:'hi'}});
+  assert.deepEqual(await g.branding('visitor'),{templePhotoDataUrl:'data:image/jpeg;base64,dGVzdA=='});
+  await g.saveConfig({kind:'settings',value:{templePhotoDataUrl:'https://outside.example/photo'}});
+  assert.deepEqual(await g.branding('visitor'),{templePhotoDataUrl:''});
+});
+
 test('staff registration requires approval, keeps passwords hashed, and revokes sessions', async () => {
   const g=gateway();g.env.SHARED_PASSWORD='administrator-secret';g.env.FIREBASE_EMAIL='owner@example.com';
   const registration={name:'Temple staff',email:' Staff@Example.com ',password:'staff-password-2026'};

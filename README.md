@@ -32,11 +32,11 @@ credentials out of the repository. See [backend setup](docs/SHARED_REGISTER.md).
 
 [DESIGN.md](DESIGN.md) records UI colors, typography and responsive patterns.
 [PRODUCT.md](PRODUCT.md) records roles, workflows and deployment constraints.
-The app redesign does not change the printed receipt template.
+Receipts retain their layout and use the shared mandir photo, with Deoghar as the default.
 
 ## Limits
 
 Receipt saves require a connection. Existing local receipts are not automatically
 migrated, and local restore cannot overwrite the shared register. Free service
 quotas apply. PDF output is a raster page embedded in a PDF. Optional translation
-covers English to Hindi; Bengali fields use staff-entered text.
+supports separate optional English-to-Hindi and English-to-Bengali packs (~29 MB each). Names and reference numbers stay as entered; check generated translations before saving.

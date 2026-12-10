@@ -1,112 +1,135 @@
 "use client";
-// English -> Hindi, in the browser, via Transformers.js (udgamlabs/Paar-en-hi, ~29 MB int8 model).
-// The model downloads once from the Hugging Face CDN and the browser caches it after that — no
-// server of ours is involved. Bengali is not covered: there is no small enough model for it yet,
-// so Bengali receipts show only what the user actually typed in Bengali.
-
-// Minimal shape of what we use from the pipeline; the full library type is heavy to import here.
-type TranslatePipeline = (texts: string[]) => Promise<{ translation_text: string }[]>;
-
-let pipelinePromise: Promise<TranslatePipeline> | null = null;
+export type TranslationLanguage = "hi" | "bn";
+type TranslatePipeline = (
+  texts: string[],
+  options?: Record<string, unknown>,
+) => Promise<{ translation_text: string }[]>;
 type ProgressListener = (fraction: number) => void;
-let listeners: ProgressListener[] = [];
-
-export function onTranslationProgress(fn: ProgressListener): () => void {
-  listeners.push(fn);
+const models = {
+  hi: {
+    id: "udgamlabs/Paar-en-hi",
+    revision: "6fe2e2d30d4bc0576a536b1a71ac563dd982fb29",
+  },
+  bn: {
+    id: "udgamlabs/Paar-en-bn",
+    revision: "7ead4df9382146546848c13c3c17fcc5d42a27d4",
+  },
+};
+const pipelines = new Map<TranslationLanguage, Promise<TranslatePipeline>>();
+const ready = new Set<TranslationLanguage>();
+const listeners = new Map<TranslationLanguage, Set<ProgressListener>>();
+const cache = new Map<TranslationLanguage, Map<string, string>>();
+const preferenceKey = (lang: TranslationLanguage) =>
+  `satsang-translation-${lang}`;
+export function onTranslationProgress(
+  fn: ProgressListener,
+  lang: TranslationLanguage = "hi",
+): () => void {
+  const set = listeners.get(lang) ?? new Set<ProgressListener>();
+  set.add(fn);
+  listeners.set(lang, set);
   return () => {
-    listeners = listeners.filter((l) => l !== fn);
+    set.delete(fn);
   };
 }
-
+function emit(lang: TranslationLanguage, fraction: number) {
+  listeners.get(lang)?.forEach((fn) => fn(Math.max(0, Math.min(1, fraction))));
+}
 interface ProgressEvent {
   status: string;
   file?: string;
   loaded?: number;
   total?: number;
 }
-
-function reportProgress(totals: Map<string, number>, loaded: Map<string, number>) {
-  const totalBytes = [...totals.values()].reduce((a, b) => a + b, 0);
-  const loadedBytes = [...loaded.values()].reduce((a, b) => a + b, 0);
-  const frac = totalBytes ? loadedBytes / totalBytes : 0;
-  listeners.forEach((l) => l(frac));
-}
-
-async function getPipeline(): Promise<TranslatePipeline> {
-  if (!pipelinePromise) {
-    pipelinePromise = (async () => {
+async function getPipeline(
+  lang: TranslationLanguage,
+): Promise<TranslatePipeline> {
+  let promise = pipelines.get(lang);
+  if (!promise) {
+    promise = (async () => {
       const { pipeline } = await import("@huggingface/transformers");
-      const totals = new Map<string, number>();
-      const loaded = new Map<string, number>();
-
-      // ponytail: timeout 5min, typical model is ~29MB, should finish in ~1-2min on decent connections
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("translation model download timeout")), 5 * 60 * 1000)
-      );
-
-      const p = await Promise.race([
-        pipeline("translation", "udgamlabs/Paar-en-hi", {
-          dtype: "q8",
-          progress_callback: (data: ProgressEvent) => {
-            if (data.status === "progress" && data.file && data.total) {
-              totals.set(data.file, data.total);
-              loaded.set(data.file, data.loaded ?? 0);
-              reportProgress(totals, loaded);
-            }
-            if (data.status === "done" && data.file) {
-              loaded.set(data.file, totals.get(data.file) ?? loaded.get(data.file) ?? 0);
-              reportProgress(totals, loaded);
-            }
-          },
-        }),
-        timeoutPromise,
-      ]);
-
+      const totals = new Map<string, number>(),
+        loaded = new Map<string, number>();
+      const model = models[lang];
+      const translator = await pipeline("translation", model.id, {
+        dtype: "q8",
+        revision: model.revision,
+        progress_callback: (data: ProgressEvent) => {
+          if (data.file && data.total) totals.set(data.file, data.total);
+          if (data.file && data.loaded !== undefined)
+            loaded.set(data.file, data.loaded);
+          if (data.status === "done" && data.file)
+            loaded.set(data.file, totals.get(data.file) ?? 0);
+          const total = [...totals.values()].reduce((a, b) => a + b, 0);
+          if (total)
+            emit(lang, [...loaded.values()].reduce((a, b) => a + b, 0) / total);
+        },
+      });
+      ready.add(lang);
+      emit(lang, 1);
       return (async (texts: string[]) => {
-        const out = (await p(texts)) as unknown;
-        const list = Array.isArray(out) ? out : [out];
-        return list as { translation_text: string }[];
+        const output = await translator(texts, { max_new_tokens: 160 });
+        return (Array.isArray(output) ? output : [output]) as {
+          translation_text: string;
+        }[];
       }) as TranslatePipeline;
     })();
+    pipelines.set(lang, promise);
+    promise.catch(() => {
+      pipelines.delete(lang);
+      ready.delete(lang);
+    });
   }
-  return pipelinePromise;
+  return promise;
 }
-
-const cache = new Map<string, string>();
-
-/** Starts the one-time model download (the Settings button). Resolves true once ready to translate. */
-export async function downloadTranslationModel(): Promise<boolean> {
+export async function downloadTranslationModel(
+  lang: TranslationLanguage = "hi",
+): Promise<boolean> {
   try {
-    await getPipeline();
+    await getPipeline(lang);
+    try {
+      localStorage.setItem(preferenceKey(lang), "enabled");
+    } catch {
+      /* Translation also works without persistent preferences. */
+    }
     return true;
-  } catch (e) {
-    console.warn("translation model download failed", e);
-    pipelinePromise = null;
+  } catch (error) {
+    console.warn(`${lang} translation download failed`, error);
     return false;
   }
 }
-
-export function isTranslationModelReady(): boolean {
-  return pipelinePromise !== null;
+export function isTranslationModelReady(
+  lang: TranslationLanguage = "hi",
+): boolean {
+  return ready.has(lang);
 }
-
-/**
- * English -> Hindi for each text. Returns "" for any text that fails or while the model has not
- * been downloaded yet (the receipt still prints; that field is just left blank until it is).
- */
-export async function translateToHindi(texts: string[]): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  const todo = texts.filter((t) => t.trim() && !cache.has(t));
-  if (todo.length > 0 && isTranslationModelReady()) {
+function enabled(lang: TranslationLanguage): boolean {
+  if (pipelines.has(lang)) return true;
+  try {
+    return localStorage.getItem(preferenceKey(lang)) === "enabled";
+  } catch {
+    return false;
+  }
+}
+export async function translateTexts(
+  texts: string[],
+  lang: TranslationLanguage,
+): Promise<Map<string, string>> {
+  const saved = cache.get(lang) ?? new Map<string, string>();
+  cache.set(lang, saved);
+  const todo = [...new Set(texts.filter((t) => t.trim() && !saved.has(t)))];
+  if (todo.length && enabled(lang)) {
     try {
-      const p = await getPipeline();
-      const out = await p(todo);
-      todo.forEach((t, i) => cache.set(t, out[i]?.translation_text ?? ""));
-    } catch (e) {
-      console.warn("translation failed", e);
-      todo.forEach((t) => cache.set(t, ""));
+      const translator = await getPipeline(lang);
+      const output = await translator(todo);
+      todo.forEach((text, i) => {
+        const translated = output[i]?.translation_text?.trim();
+        if (translated && !/[⁇�]|<unk>/.test(translated))
+          saved.set(text, translated);
+      });
+    } catch (error) {
+      console.warn(`${lang} translation failed`, error);
     }
   }
-  for (const t of texts) result.set(t, cache.get(t) ?? "");
-  return result;
+  return new Map(texts.map((text) => [text, saved.get(text) ?? ""]));
 }

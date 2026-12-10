@@ -1,18 +1,34 @@
 "use client";
-// IndexedDB storage. Everything lives only in this browser — there is no server.
+// Shared gateway storage, with IndexedDB retained for legacy local data.
 // One receipt row holds its items embedded (unlike the Android app's two SQL tables),
 // which is simpler for a document-style store and does not change what a backup contains.
 import { openDB, IDBPDatabase, DBSchema } from "idb";
 import { Text3 } from "../core/lang";
-import { Settings, defaultSettings, Head, FieldDef, Receipt, ReceiptWithItems } from "./types";
-import { cloudEnabled, cloudGetReceipt, cloudRequest, cloudSave } from "./cloud";
+import {
+  Settings,
+  defaultSettings,
+  Head,
+  FieldDef,
+  Receipt,
+  ReceiptWithItems,
+} from "./types";
+import {
+  cloudEnabled,
+  cloudGetReceipt,
+  cloudRequest,
+  cloudSave,
+} from "./cloud";
 import { gatewayRequest } from "./gateway";
 
 interface Schema extends DBSchema {
   kv: { key: string; value: unknown };
   heads: { key: number; value: Head };
   fields: { key: number; value: FieldDef };
-  receipts: { key: number; value: ReceiptWithItems; indexes: { fy: string; phone: string } };
+  receipts: {
+    key: number;
+    value: ReceiptWithItems;
+    indexes: { fy: string; phone: string };
+  };
 }
 
 const DB_NAME = "mandir-receipt";
@@ -27,7 +43,10 @@ function getDb(): Promise<IDBPDatabase<Schema>> {
         db.createObjectStore("kv");
         db.createObjectStore("heads", { keyPath: "id", autoIncrement: true });
         db.createObjectStore("fields", { keyPath: "id", autoIncrement: true });
-        const receipts = db.createObjectStore("receipts", { keyPath: "receipt.id", autoIncrement: false });
+        const receipts = db.createObjectStore("receipts", {
+          keyPath: "receipt.id",
+          autoIncrement: false,
+        });
         receipts.createIndex("fy", "receipt.fy");
         receipts.createIndex("phone", "receipt.phone");
       },
@@ -56,25 +75,40 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
     showPhoto: o.showPhoto !== undefined ? Boolean(o.showPhoto) : true,
     showWords: o.showWords !== undefined ? Boolean(o.showWords) : true,
     showAddress: o.showAddress !== undefined ? Boolean(o.showAddress) : true,
-    showSignature: o.showSignature !== undefined ? Boolean(o.showSignature) : true,
+    showSignature:
+      o.showSignature !== undefined ? Boolean(o.showSignature) : true,
     paperA6: Boolean(o.paperA6),
-    uiLang: o.uiLang === "bn" || o.uiLang === "en" ? o.uiLang : "hi",
+    uiLang:
+      o.languagePreferenceVersion === 1 &&
+      (o.uiLang === "hi" || o.uiLang === "bn")
+        ? o.uiLang
+        : "en",
+    languagePreferenceVersion: 1,
+    templePhotoDataUrl:
+      typeof o.templePhotoDataUrl === "string" ? o.templePhotoDataUrl : "",
     lastBackupAt: typeof o.lastBackupAt === "number" ? o.lastBackupAt : 0,
     logoDataUrl: typeof o.logoDataUrl === "string" ? o.logoDataUrl : "",
-    signatureDataUrl: typeof o.signatureDataUrl === "string" ? o.signatureDataUrl : "",
+    signatureDataUrl:
+      typeof o.signatureDataUrl === "string" ? o.signatureDataUrl : "",
     devPinHash: typeof o.devPinHash === "string" ? o.devPinHash : "",
   };
 }
 
 export async function loadSettings(): Promise<Settings> {
-  if (cloudEnabled) return settingsFromJson(await gatewayRequest<Record<string, unknown> | null>("/config/settings"));
+  if (cloudEnabled)
+    return settingsFromJson(
+      await gatewayRequest<Record<string, unknown> | null>("/config/settings"),
+    );
   const db = await getDb();
   const raw = await db.get("kv", "settings");
   return settingsFromJson((raw as Record<string, unknown>) ?? null);
 }
 
 export async function saveSettings(s: Settings): Promise<void> {
-  if (cloudEnabled) { await gatewayRequest("/config", { kind: "settings", value: s }); return; }
+  if (cloudEnabled) {
+    await gatewayRequest("/config", { kind: "settings", value: s });
+    return;
+  }
   const db = await getDb();
   await db.put("kv", JSON.parse(JSON.stringify(s)), "settings");
 }
@@ -89,13 +123,22 @@ export async function listHeads(): Promise<Head[]> {
 }
 
 export async function saveHead(h: Head): Promise<number> {
-  if (cloudEnabled) return (await gatewayRequest<{id: number}>("/config", { kind: "head", value: h })).id;
+  if (cloudEnabled)
+    return (
+      await gatewayRequest<{ id: number }>("/config", {
+        kind: "head",
+        value: h,
+      })
+    ).id;
   const db = await getDb();
   return (await db.put("heads", h)) as number;
 }
 
 export async function deleteHeadRow(id: number): Promise<void> {
-  if (cloudEnabled) { await gatewayRequest("/config", {kind: "deleteHead", id}); return; }
+  if (cloudEnabled) {
+    await gatewayRequest("/config", { kind: "deleteHead", id });
+    return;
+  }
   const db = await getDb();
   await db.delete("heads", id);
 }
@@ -110,13 +153,22 @@ export async function listFields(): Promise<FieldDef[]> {
 }
 
 export async function saveField(f: FieldDef): Promise<number> {
-  if (cloudEnabled) return (await gatewayRequest<{id: number}>("/config", {kind: "field", value: f})).id;
+  if (cloudEnabled)
+    return (
+      await gatewayRequest<{ id: number }>("/config", {
+        kind: "field",
+        value: f,
+      })
+    ).id;
   const db = await getDb();
   return (await db.put("fields", f)) as number;
 }
 
 export async function deleteFieldRow(id: number): Promise<void> {
-  if (cloudEnabled) { await gatewayRequest("/config", {kind: "deleteField", id}); return; }
+  if (cloudEnabled) {
+    await gatewayRequest("/config", { kind: "deleteField", id });
+    return;
+  }
   const db = await getDb();
   await db.delete("fields", id);
 }
@@ -130,14 +182,19 @@ export async function listReceipts(): Promise<ReceiptWithItems[]> {
   return all.sort((a, b) => b.receipt.id - a.receipt.id);
 }
 
-export async function getReceipt(id: number): Promise<ReceiptWithItems | undefined> {
+export async function getReceipt(
+  id: number,
+): Promise<ReceiptWithItems | undefined> {
   if (cloudEnabled) return cloudGetReceipt(id);
   const db = await getDb();
   return db.get("receipts", id);
 }
 
 export async function putReceipt(row: ReceiptWithItems): Promise<void> {
-  if (cloudEnabled) { await cloudSave(row, true, crypto.randomUUID()); return; }
+  if (cloudEnabled) {
+    await cloudSave(row, true, crypto.randomUUID());
+    return;
+  }
   const db = await getDb();
   await db.put("receipts", row);
 }
@@ -167,7 +224,15 @@ export interface BackupData {
 }
 
 export async function exportAll(): Promise<BackupData> {
-  if (cloudEnabled) { const [settings,heads,fields,receipts] = await Promise.all([loadSettings(),listHeads(),listFields(),listReceipts()]); return {version:1,settings,heads,fields,receipts}; }
+  if (cloudEnabled) {
+    const [settings, heads, fields, receipts] = await Promise.all([
+      loadSettings(),
+      listHeads(),
+      listFields(),
+      listReceipts(),
+    ]);
+    return { version: 1, settings, heads, fields, receipts };
+  }
   const db = await getDb();
   const [settings, heads, fields, receipts] = await Promise.all([
     loadSettings(),
@@ -180,7 +245,10 @@ export async function exportAll(): Promise<BackupData> {
 
 /** Replaces ALL local data with the backup. Used by Restore. */
 export async function importAll(data: BackupData): Promise<void> {
-  if (cloudEnabled) throw new Error("Restoring local backups into the shared register requires a reviewed data migration.");
+  if (cloudEnabled)
+    throw new Error(
+      "Restoring local backups into the shared register requires a reviewed data migration.",
+    );
   const db = await getDb();
   const tx = db.transaction(["kv", "heads", "fields", "receipts"], "readwrite");
   await Promise.all([
@@ -189,13 +257,23 @@ export async function importAll(data: BackupData): Promise<void> {
     tx.objectStore("fields").clear(),
     tx.objectStore("receipts").clear(),
   ]);
-  const settings = settingsFromJson(data.settings as unknown as Record<string, unknown>);
-  await tx.objectStore("kv").put(JSON.parse(JSON.stringify(settings)), "settings");
+  const settings = settingsFromJson(
+    data.settings as unknown as Record<string, unknown>,
+  );
+  await tx
+    .objectStore("kv")
+    .put(JSON.parse(JSON.stringify(settings)), "settings");
   for (const h of data.heads ?? []) await tx.objectStore("heads").put(h);
   for (const f of data.fields ?? []) await tx.objectStore("fields").put(f);
   for (const r of data.receipts ?? []) {
     const row: ReceiptWithItems = {
-      receipt: { ...r.receipt, lang: r.receipt.lang === "bn" || r.receipt.lang === "en" ? r.receipt.lang : "hi" },
+      receipt: {
+        ...r.receipt,
+        lang:
+          r.receipt.lang === "bn" || r.receipt.lang === "en"
+            ? r.receipt.lang
+            : "hi",
+      },
       items: r.items,
     };
     await tx.objectStore("receipts").put(row);
@@ -214,9 +292,30 @@ export async function ensureSeedData(): Promise<void> {
   const store = tx.objectStore("heads");
   if ((await store.count()) === 0) {
     const seed: Omit<Head, "id">[] = [
-      { nameHi: "प्रणामी", nameBn: "প্রণামী", nameEn: "Pranami", sort: 0, active: true, quickAmounts: "" },
-      { nameHi: "दक्षिणा", nameBn: "দক্ষিণা", nameEn: "Dakshina", sort: 1, active: true, quickAmounts: "" },
-      { nameHi: "आनंद बाज़ार", nameBn: "আনন্দ বাজার", nameEn: "Ananda Bazar", sort: 2, active: true, quickAmounts: "" },
+      {
+        nameHi: "प्रणामी",
+        nameBn: "প্রণামী",
+        nameEn: "Pranami",
+        sort: 0,
+        active: true,
+        quickAmounts: "",
+      },
+      {
+        nameHi: "दक्षिणा",
+        nameBn: "দক্ষিণা",
+        nameEn: "Dakshina",
+        sort: 1,
+        active: true,
+        quickAmounts: "",
+      },
+      {
+        nameHi: "आनंद बाज़ार",
+        nameBn: "আনন্দ বাজার",
+        nameEn: "Ananda Bazar",
+        sort: 2,
+        active: true,
+        quickAmounts: "",
+      },
     ];
     for (const h of seed) await store.add(h as Head);
   }

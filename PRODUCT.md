@@ -24,4 +24,4 @@ not automatically migrated. Retries reuse operation IDs and edits check revision
 
 ## Design scope
 The owner requested a complete modern UI redesign, preserving receipt behavior
-and GitHub Pages hosting. The PDF document template remains unchanged.
+and GitHub Pages hosting. The printed receipt layout stays familiar; its photo uses the uploaded mandir image or the Deoghar default.

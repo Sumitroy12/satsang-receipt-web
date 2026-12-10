@@ -5,8 +5,16 @@ import { jsPDF } from "jspdf";
 import { Text3 } from "../core/lang";
 import { Head, ReceiptWithItems, Settings } from "../data/types";
 import { loadReceiptFonts } from "./fonts";
-import { MAIN_CROP, MIN_HEIGHT, W, drawFrame, drawReceipt, drawWatermark, Labels } from "./receiptCanvas";
-import { translateToHindi } from "./translate";
+import {
+  MAIN_CROP,
+  MIN_HEIGHT,
+  W,
+  drawFrame,
+  drawReceipt,
+  drawWatermark,
+  Labels,
+} from "./receiptCanvas";
+import { translateTexts, TranslationLanguage } from "./translate";
 
 /** Drawn at this multiple of the design-sheet units for a crisp raster image in the PDF. */
 const RASTER_SCALE = 1.6;
@@ -18,8 +26,12 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   return img;
 }
 
-async function loadPortrait(settings: Settings): Promise<{ img: HTMLImageElement; w: number; h: number } | null> {
-  const src = settings.logoDataUrl || `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/assets/thakur_portrait.png`;
+async function loadPortrait(
+  settings: Settings,
+): Promise<{ img: HTMLImageElement; w: number; h: number } | null> {
+  const src =
+    settings.templePhotoDataUrl ||
+    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/assets/deoghar-satsang-mandir.jpg`;
   try {
     const img = await loadImage(src);
     return { img, w: img.naturalWidth, h: img.naturalHeight };
@@ -28,7 +40,9 @@ async function loadPortrait(settings: Settings): Promise<{ img: HTMLImageElement
   }
 }
 
-async function loadSignature(settings: Settings): Promise<{ img: HTMLImageElement; w: number; h: number } | null> {
+async function loadSignature(
+  settings: Settings,
+): Promise<{ img: HTMLImageElement; w: number; h: number } | null> {
   if (!settings.signatureDataUrl) return null;
   try {
     const img = await loadImage(settings.signatureDataUrl);
@@ -38,11 +52,16 @@ async function loadSignature(settings: Settings): Promise<{ img: HTMLImageElemen
   }
 }
 
-/** Every English phrase that would need translating into Hindi if its Hindi field is blank. */
-function englishTextsNeeded(data: ReceiptWithItems, settings: Settings, heads: Head[]): string[] {
+/** English phrases without a value in the selected receipt language. */
+function englishTextsNeeded(
+  data: ReceiptWithItems,
+  settings: Settings,
+  heads: Head[],
+  lang: TranslationLanguage,
+): string[] {
   const texts: string[] = [];
   const add = (t: Text3) => {
-    if (!t.hi && t.en) texts.push(t.en);
+    if (!t.exact(lang) && t.en) texts.push(t.en);
   };
   add(settings.mandirName);
   add(settings.greeting);
@@ -51,6 +70,9 @@ function englishTextsNeeded(data: ReceiptWithItems, settings: Settings, heads: H
   for (const h of heads) add(new Text3(h.nameHi, h.nameBn, h.nameEn));
   for (const it of data.items) add(new Text3(it.nameHi, it.nameBn, it.nameEn));
   for (const c of data.receipt.custom) add(Text3.fromJSON(c.label));
+  for (const text of [data.receipt.address, data.receipt.note])
+    if (/^[\x20-\x7e\s]+$/.test(text) && /[A-Za-z]/.test(text))
+      texts.push(text);
   return texts;
 }
 
@@ -68,13 +90,20 @@ export interface BuiltReceipt {
 }
 
 /** Builds the receipt PDF (and a PNG for on-screen preview), ready to download or share. */
-export async function buildReceiptPdf({ data, settings, heads, counterfoil }: BuildPdfOptions): Promise<BuiltReceipt> {
+export async function buildReceiptPdf({
+  data,
+  settings,
+  heads,
+  counterfoil,
+}: BuildPdfOptions): Promise<BuiltReceipt> {
   await loadReceiptFonts();
   const lang = data.receipt.lang;
-  const [portrait, signature, hindiTranslations] = await Promise.all([
+  const [portrait, signature, translations] = await Promise.all([
     settings.showPhoto ? loadPortrait(settings) : Promise.resolve(null),
     settings.showSignature ? loadSignature(settings) : Promise.resolve(null),
-    lang === "hi" ? translateToHindi(englishTextsNeeded(data, settings, heads)) : Promise.resolve(new Map<string, string>()),
+    lang !== "en"
+      ? translateTexts(englishTextsNeeded(data, settings, heads, lang), lang)
+      : Promise.resolve(new Map<string, string>()),
   ]);
 
   const cropped = counterfoil ? 0 : MAIN_CROP;
@@ -84,7 +113,7 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
     heads,
     counterfoil,
     lang,
-    hindiTranslations,
+    translations,
     portrait: portrait?.img ?? null,
     portraitSize: portrait ? { w: portrait.w, h: portrait.h } : null,
     signature: signature?.img ?? null,
@@ -96,7 +125,10 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
   measureCanvas.width = W;
   measureCanvas.height = 4000;
   const measureCtx = measureCanvas.getContext("2d")!;
-  const height = Math.max(MIN_HEIGHT, drawReceipt(measureCtx, drawInputs));
+  const showPhotoCredit = Boolean(portrait && !settings.templePhotoDataUrl);
+  const height =
+    Math.max(MIN_HEIGHT, drawReceipt(measureCtx, drawInputs)) +
+    (showPhotoCredit ? 26 : 0);
 
   // Pass 2: draw at full size, at RASTER_SCALE for a crisp embedded image.
   const canvas = document.createElement("canvas");
@@ -108,6 +140,17 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
   ctx.scale(RASTER_SCALE, RASTER_SCALE);
   drawFrame(ctx, height, counterfoil);
   drawReceipt(ctx, drawInputs);
+  if (showPhotoCredit) {
+    ctx.save();
+    ctx.font = "16px serif";
+    ctx.fillStyle = "#76534a";
+    ctx.fillText(
+      "Deoghar photo: MatirManush · CC BY-SA 4.0",
+      MAIN_CROP + 45,
+      height - 36,
+    );
+    ctx.restore();
+  }
   if (data.receipt.status === "CANCELLED") {
     drawWatermark(ctx, W, height, Labels.cancelled.exact(lang));
   }
@@ -124,7 +167,25 @@ export async function buildReceiptPdf({ data, settings, heads, counterfoil }: Bu
   });
   const cropXPx = cropped * RASTER_SCALE;
   const imageDataUrl = cropImage(canvas, cropXPx);
-  pdf.addImage(imageDataUrl, "PNG", 0, 0, pageWidthPt, pageHeightPt, undefined, "FAST");
+  pdf.addImage(
+    imageDataUrl,
+    "PNG",
+    0,
+    0,
+    pageWidthPt,
+    pageHeightPt,
+    undefined,
+    "FAST",
+  );
+  if (showPhotoCredit) {
+    const x = (MAIN_CROP + 45 - cropped) * scale;
+    pdf.link(x, (height - 54) * scale, 210 * scale, 24 * scale, {
+      url: "https://commons.wikimedia.org/wiki/File:Deoghar_Satsang_Ashram.jpg",
+    });
+    pdf.link(x + 210 * scale, (height - 54) * scale, 190 * scale, 24 * scale, {
+      url: "https://creativecommons.org/licenses/by-sa/4.0/",
+    });
+  }
   return { pdfBlob: pdf.output("blob"), previewPngUrl: imageDataUrl };
 }
 

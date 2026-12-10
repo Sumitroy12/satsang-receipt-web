@@ -4,6 +4,7 @@ import BotCheck from "./BotCheck";
 import Brand from "./ui/Brand";
 import Icon from "./ui/Icon";
 import StaffAccess from "./StaffAccess";
+import TemplePhoto from "./ui/TemplePhoto";
 import { gatewayRequest } from "../lib/data/gateway";
 import {
   cloudEnabled,
@@ -37,6 +38,13 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
     Awaited<ReturnType<typeof pendingCloudSaves>>
   >([]);
   const [version, setVersion] = useState(0);
+  const [templePhoto, setTemplePhoto] = useState("");
+  useEffect(() => {
+    if (!signedIn) document.documentElement.lang = "en";
+    gatewayRequest<{ templePhotoDataUrl?: string }>("/branding")
+      .then((data) => setTemplePhoto(data.templePhotoDataUrl || ""))
+      .catch(() => {});
+  }, [signedIn]);
   async function refreshPending() {
     setPending(await pendingCloudSaves());
   }
@@ -150,28 +158,14 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
         </header>
         <div className="auth-layout">
           <section className="auth-story">
+            <p className="satsang-greeting">Bande Purushottamam · Joyguru</p>
             <h1>
-              A little care.
-              <br />A clear <em>record.</em>
+              Satsang
+              <br />
+              <em>Sri Mandir</em>
             </h1>
-            <p>
-              Every contribution, thoughtfully recorded. Your mandir’s receipts,
-              together in one place.
-            </p>
-            <div className="auth-feature">
-              <Icon name="receipt" size={21} />
-              <div>
-                <strong>One register for your mandir</strong>
-                <p>Find and manage receipts across staff devices.</p>
-              </div>
-            </div>
-            <div className="auth-feature">
-              <Icon name="users" size={21} />
-              <div>
-                <strong>Your team, with approved access</strong>
-                <p>Staff accounts are approved by the mandir administrator.</p>
-              </div>
-            </div>
+            <p>A record of every offering, in the spirit of seva.</p>
+            <TemplePhoto photo={templePhoto} />
           </section>
           <section className="auth-card" aria-labelledby="auth-title">
             <h2 id="auth-title">

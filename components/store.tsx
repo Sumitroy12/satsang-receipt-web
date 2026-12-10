@@ -1,10 +1,31 @@
 "use client";
 // Holds app state and loads/saves to IndexedDB. Screens read this context and call its functions;
 // they never touch lib/data directly. Mirrors the role of the Android app's AppViewModel.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Text3 } from "../lib/core/lang";
-import { ensureSeedData, listFields, listHeads, listReceipts, loadSettings, saveSettings as dbSaveSettings } from "../lib/data/db";
-import { FieldDef, Head, NewReceiptInput, ReceiptWithItems, Settings, defaultSettings } from "../lib/data/types";
+import {
+  ensureSeedData,
+  listFields,
+  listHeads,
+  listReceipts,
+  loadSettings,
+  saveSettings as dbSaveSettings,
+} from "../lib/data/db";
+import {
+  FieldDef,
+  Head,
+  NewReceiptInput,
+  ReceiptWithItems,
+  Settings,
+  defaultSettings,
+} from "../lib/data/types";
 import { Draft, draftFromReceipt, emptyDraft } from "../lib/ui/draft";
 
 export type Screen =
@@ -77,35 +98,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Text3 | null>(null);
   const [stack, setStack] = useState<Screen[]>([{ kind: "home" }]);
-  const [draft, setDraft] = useState<Draft>(emptyDraft("hi"));
+  const [draft, setDraft] = useState<Draft>(emptyDraft("en"));
   const [preview, setPreview] = useState<PreviewState | null>(null);
 
   const refreshHeads = useCallback(async () => setHeads(await listHeads()), []);
-  const refreshFields = useCallback(async () => setFields(await listFields()), []);
-  const refreshReceipts = useCallback(async () => setReceipts(await listReceipts()), []);
+  const refreshFields = useCallback(
+    async () => setFields(await listFields()),
+    [],
+  );
+  const refreshReceipts = useCallback(
+    async () => setReceipts(await listReceipts()),
+    [],
+  );
 
   const refreshAll = useCallback(async () => {
     await ensureSeedData();
-    const [s, h, f, r] = await Promise.all([loadSettings(), listHeads(), listFields(), listReceipts()]);
+    const [s, h, f, r] = await Promise.all([
+      loadSettings(),
+      listHeads(),
+      listFields(),
+      listReceipts(),
+    ]);
     setSettings(s);
+    document.documentElement.lang = s.uiLang;
     setHeads(h);
     setFields(f);
     setReceipts(r);
   }, []);
 
   useEffect(() => {
-    refreshAll().then(() => setReady(true)).catch(e => setLoadError(e instanceof Error ? e.message : "Unable to open the receipt register"));
+    refreshAll()
+      .then(() => setReady(true))
+      .catch((e) =>
+        setLoadError(
+          e instanceof Error
+            ? e.message
+            : "Unable to open the receipt register",
+        ),
+      );
   }, [refreshAll]);
 
-  const updateSettings = useCallback(async (change: (s: Settings) => Settings) => {
-    const next = change(settings);
-    await dbSaveSettings(next);
-    setSettings(next);
-  }, [settings]);
+  const updateSettings = useCallback(
+    async (change: (s: Settings) => Settings) => {
+      const next = change(settings);
+      await dbSaveSettings(next);
+      setSettings(next);
+      document.documentElement.lang = next.uiLang;
+    },
+    [settings],
+  );
 
   const go = useCallback((s: Screen) => setStack((st) => [...st, s]), []);
-  const back = useCallback(() => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st)), []);
-  const tab = useCallback((s: Screen) => setStack(s.kind === "home" ? [{ kind: "home" }] : [{ kind: "home" }, s]), []);
+  const back = useCallback(
+    () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st)),
+    [],
+  );
+  const tab = useCallback(
+    (s: Screen) =>
+      setStack(s.kind === "home" ? [{ kind: "home" }] : [{ kind: "home" }, s]),
+    [],
+  );
 
   const startNew = useCallback(() => {
     setDraft(emptyDraft(settings.uiLang));
@@ -123,7 +175,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const copyFromReceipt = useCallback(
     (data: ReceiptWithItems) => {
       const d = draftFromReceipt(data, fields);
-      setDraft({ ...d, editId: null, date: new Date(), refNo: "", note: "", original: [], kept: [] });
+      setDraft({
+        ...d,
+        editId: null,
+        date: new Date(),
+        refNo: "",
+        note: "",
+        original: [],
+        kept: [],
+      });
       go({ kind: "newReceipt" });
     },
     [fields, go],
@@ -183,8 +243,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  if (loadError) return <main className="screen-body"><h1>Unable to open receipt register</h1><p role="alert">{loadError}</p><button className="btn" onClick={() => { setLoadError(""); refreshAll().then(() => setReady(true)).catch(e => setLoadError(e.message)); }}>Retry</button></main>;
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  if (loadError)
+    return (
+      <main className="screen-body">
+        <h1>Unable to open receipt register</h1>
+        <p role="alert">{loadError}</p>
+        <button
+          className="btn"
+          onClick={() => {
+            setLoadError("");
+            refreshAll()
+              .then(() => setReady(true))
+              .catch((e) => setLoadError(e.message));
+          }}
+        >
+          Retry
+        </button>
+      </main>
+    );
+  return (
+    <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+  );
 }
 
 /** Runs an action, showing [onError] if it throws. Mirrors AppViewModel.run(). */
