@@ -4,6 +4,8 @@ import { LANGS, langLabel } from "../../lib/core/lang";
 import { previewReceipt, saveReceipt } from "../../lib/data/repo";
 import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
 import { Str } from "../../lib/ui/strings";
+import { Text3 } from "../../lib/core/lang";
+import { cloudEnabled } from "../../lib/data/cloud";
 import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
 
@@ -35,6 +37,7 @@ export default function PreviewScreen() {
   }
 
   async function onSave() {
+    if (busy) return;
     setBusy(true);
     try {
       const saved = await saveReceipt(preview!.input);
@@ -44,7 +47,7 @@ export default function PreviewScreen() {
       go({ kind: "sent", id: saved.receipt.id });
     } catch (e) {
       console.error(e);
-      setMessage(Str.failed);
+      setMessage(cloudEnabled && e instanceof Error ? new Text3(e.message) : Str.failed);
     } finally {
       setBusy(false);
     }

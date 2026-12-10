@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() { return request.auth != null && request.auth.uid == 'htiCS5C7yggaRU4g654FLaQAX5l2'; }
+    function counterPath() { return /databases/$(database)/documents/register/numbering; }
+    function fiscalYear(day) {
+      let date = timestamp.value(day * 86400000);
+      let year = date.month() >= 4 ? date.year() : date.year() - 1;
+      let shortYear = (year + 1) % 100;
+      return string(year) + '-' + (shortYear < 10 ? '0' : '') + string(shortYear);
+    }
+    function itemAmount(items, i) {
+      return items.size() <= i ? 0 :
+        (items[i].amountPaise is int && items[i].amountPaise > 0 && items[i].amountPaise <= 100000000000 &&
+         items[i].headId is int && items[i].nameHi is string &&
+         items[i].nameBn is string && items[i].nameEn is string ? items[i].amountPaise : -1000000000000);
+    }
+    function validRow(data) {
+      let r = data.receipt;
+      let items = data.items;
+      return data.keys().hasOnly(['receipt','items','lastOperationId','updatedAt']) &&
+        data.updatedAt == request.time && r.id is int && r.id > 0 && r.seq is int && r.seq > 0 &&
+        r.cloudRevision is int && r.cloudRevision > 0 &&
+        r.epochDay is int && r.epochDay >= 0 &&
+        r.epochDay * 86400000 <= request.time.toMillis() + 19800000 &&
+        r.fy == fiscalYear(r.epochDay) &&
+        r.receiptNo.matches('SR/' + r.fy + '/0*' + string(r.seq)) &&
+        r.donorName is string && r.donorName.size() > 0 && r.donorName.size() <= 200 &&
+        (r.phone == null || (r.phone is string && r.phone.size() <= 40)) &&
+        r.address is string && r.address.size() <= 2000 &&
+        r.note is string && r.note.size() <= 4000 &&
+        r.refNo is string && r.refNo.size() <= 200 &&
+        r.createdAt is int && r.createdAt > 0 &&
+        r.payMode in ['CASH','UPI','CHEQUE','BANK'] &&
+        r.lang in ['hi','bn','en'] &&
+        r.status in ['ACTIVE','CANCELLED'] &&
+        r.cancelReason is string && (r.status != 'CANCELLED' || r.cancelReason.size() > 0) &&
+        r.sendState in ['NOT_SENT','OPENED','SENT_CONFIRMED'] &&
+        r.custom is list && r.custom.size() <= 100 && r.history is list &&
+        items is list && items.size() > 0 && items.size() <= 20 &&
+        (items.size() <= 0 || (items[0].amountPaise is int && items[0].amountPaise > 0 && items[0].amountPaise <= 100000000000)) && (items.size() <= 1 || (items[1].amountPaise is int && items[1].amountPaise > 0 && items[1].amountPaise <= 100000000000)) && (items.size() <= 2 || (items[2].amountPaise is int && items[2].amountPaise > 0 && items[2].amountPaise <= 100000000000)) && (items.size() <= 3 || (items[3].amountPaise is int && items[3].amountPaise > 0 && items[3].amountPaise <= 100000000000)) && (items.size() <= 4 || (items[4].amountPaise is int && items[4].amountPaise > 0 && items[4].amountPaise <= 100000000000)) && (items.size() <= 5 || (items[5].amountPaise is int && items[5].amountPaise > 0 && items[5].amountPaise <= 100000000000)) && (items.size() <= 6 || (items[6].amountPaise is int && items[6].amountPaise > 0 && items[6].amountPaise <= 100000000000)) && (items.size() <= 7 || (items[7].amountPaise is int && items[7].amountPaise > 0 && items[7].amountPaise <= 100000000000)) && (items.size() <= 8 || (items[8].amountPaise is int && items[8].amountPaise > 0 && items[8].amountPaise <= 100000000000)) && (items.size() <= 9 || (items[9].amountPaise is int && items[9].amountPaise > 0 && items[9].amountPaise <= 100000000000)) && (items.size() <= 10 || (items[10].amountPaise is int && items[10].amountPaise > 0 && items[10].amountPaise <= 100000000000)) && (items.size() <= 11 || (items[11].amountPaise is int && items[11].amountPaise > 0 && items[11].amountPaise <= 100000000000)) && (items.size() <= 12 || (items[12].amountPaise is int && items[12].amountPaise > 0 && items[12].amountPaise <= 100000000000)) && (items.size() <= 13 || (items[13].amountPaise is int && items[13].amountPaise > 0 && items[13].amountPaise <= 100000000000)) && (items.size() <= 14 || (items[14].amountPaise is int && items[14].amountPaise > 0 && items[14].amountPaise <= 100000000000)) && (items.size() <= 15 || (items[15].amountPaise is int && items[15].amountPaise > 0 && items[15].amountPaise <= 100000000000)) && (items.size() <= 16 || (items[16].amountPaise is int && items[16].amountPaise > 0 && items[16].amountPaise <= 100000000000)) && (items.size() <= 17 || (items[17].amountPaise is int && items[17].amountPaise > 0 && items[17].amountPaise <= 100000000000)) && (items.size() <= 18 || (items[18].amountPaise is int && items[18].amountPaise > 0 && items[18].amountPaise <= 100000000000)) && (items.size() <= 19 || (items[19].amountPaise is int && items[19].amountPaise > 0 && items[19].amountPaise <= 100000000000)) && r.amountPaise is int && r.amountPaise > 0 && r.amountPaise <= 100000000000 &&
+        r.amountPaise == (itemAmount(items, 0) + itemAmount(items, 1) + itemAmount(items, 2) + itemAmount(items, 3) + itemAmount(items, 4) + itemAmount(items, 5) + itemAmount(items, 6) + itemAmount(items, 7) + itemAmount(items, 8) + itemAmount(items, 9) + itemAmount(items, 10) + itemAmount(items, 11) + itemAmount(items, 12) + itemAmount(items, 13) + itemAmount(items, 14) + itemAmount(items, 15) + itemAmount(items, 16) + itemAmount(items, 17) + itemAmount(items, 18) + itemAmount(items, 19)) &&
+        data.lastOperationId is string && data.lastOperationId.matches('[a-zA-Z0-9-]{20,100}');
+    }
+    function linkedOperation(data) {
+      let op = getAfter(/databases/$(database)/documents/operations/$(data.lastOperationId)).data;
+      return op.receiptId == data.receipt.id && op.revision == data.receipt.cloudRevision &&
+        op.row.receipt == data.receipt && op.row.items == data.items;
+    }
+    function validCounter() {
+      let c = request.resource.data;
+      let row = getAfter(/databases/$(database)/documents/receipts/$(string(c.lastId))).data;
+      let r = row.receipt;
+      let prior = exists(counterPath()) ? get(counterPath()).data :
+        {'lastId':0,'sequences':{},'prefix':'SR','floor':1,'floorFy':r.fy};
+      return c.keys().hasOnly(['lastId','sequences','prefix','floor','floorFy']) &&
+        c.lastId == prior.lastId + 1 && c.prefix == prior.prefix &&
+        c.floor == prior.floor && c.floorFy == prior.floorFy &&
+        c.sequences.diff(prior.sequences).affectedKeys().hasOnly([r.fy]) &&
+        c.sequences[r.fy] == prior.sequences.get(r.fy, 0) + 1 &&
+        r.id == c.lastId && r.seq == c.sequences[r.fy] && r.cloudRevision == 1 &&
+        !exists(/databases/$(database)/documents/receipts/$(string(c.lastId)));
+    }
+    match /register/numbering {
+      allow read: if staff();
+      allow create, update: if staff() && validCounter();
+      allow delete: if false;
+    }
+    match /receipts/{id} {
+      allow read: if staff();
+      allow create: if staff() && validRow(request.resource.data) &&
+        id == string(request.resource.data.receipt.id) &&
+        request.resource.data.receipt.cloudRevision == 1 &&
+        request.resource.data.receipt.status == 'ACTIVE' &&
+        request.resource.data.receipt.history.size() == 0 &&
+        getAfter(counterPath()).data.lastId == request.resource.data.receipt.id &&
+        getAfter(counterPath()).data.sequences[request.resource.data.receipt.fy] == request.resource.data.receipt.seq &&
+        linkedOperation(request.resource.data);
+      allow update: if staff() && validRow(request.resource.data) &&
+        resource.data.receipt.status == 'ACTIVE' &&
+        request.resource.data.receipt.id == resource.data.receipt.id &&
+        request.resource.data.receipt.fy == resource.data.receipt.fy &&
+        request.resource.data.receipt.seq == resource.data.receipt.seq &&
+        request.resource.data.receipt.receiptNo == resource.data.receipt.receiptNo &&
+        request.resource.data.receipt.createdAt == resource.data.receipt.createdAt &&
+        request.resource.data.receipt.cloudRevision == resource.data.receipt.cloudRevision + 1 &&
+        request.resource.data.lastOperationId != resource.data.lastOperationId &&
+        linkedOperation(request.resource.data);
+      allow delete: if false;
+    }
+    match /operations/{id} {
+      allow get: if staff();
+      allow list, update, delete: if false;
+      allow create: if staff() && request.resource.data.keys().hasOnly(['row','receiptId','revision','kind']) &&
+        request.resource.data.kind in ['create','edit'] &&
+        getAfter(/databases/$(database)/documents/receipts/$(string(request.resource.data.receiptId))).data.lastOperationId == id &&
+        getAfter(/databases/$(database)/documents/receipts/$(string(request.resource.data.receiptId))).data.receipt == request.resource.data.row.receipt &&
+        getAfter(/databases/$(database)/documents/receipts/$(string(request.resource.data.receiptId))).data.items == request.resource.data.row.items;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

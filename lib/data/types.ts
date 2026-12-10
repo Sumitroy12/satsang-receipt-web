@@ -93,6 +93,7 @@ export interface HistoryEntry {
 }
 
 export interface Receipt {
+  cloudRevision?: number;
   id: number;
   fy: string;
   seq: number;
@@ -175,6 +176,8 @@ export function defaultSettings(): Settings {
 
 /** A receipt that is checked but not yet saved (no final number). Mirrors ui/Draft.kt's NewReceipt. */
 export interface NewReceiptInput {
+  requestId?: string;
+  baseRevision?: number;
   date: Date;
   donorName: string;
   phone: string | null;

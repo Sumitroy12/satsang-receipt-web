@@ -5,6 +5,8 @@
 import { openDB, IDBPDatabase, DBSchema } from "idb";
 import { Text3 } from "../core/lang";
 import { Settings, defaultSettings, Head, FieldDef, Receipt, ReceiptWithItems } from "./types";
+import { cloudEnabled, cloudGetReceipt, cloudRequest, cloudSave } from "./cloud";
+import { gatewayRequest } from "./gateway";
 
 interface Schema extends DBSchema {
   kv: { key: string; value: unknown };
@@ -65,12 +67,14 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
 }
 
 export async function loadSettings(): Promise<Settings> {
+  if (cloudEnabled) return settingsFromJson(await gatewayRequest<Record<string, unknown> | null>("/config/settings"));
   const db = await getDb();
   const raw = await db.get("kv", "settings");
   return settingsFromJson((raw as Record<string, unknown>) ?? null);
 }
 
 export async function saveSettings(s: Settings): Promise<void> {
+  if (cloudEnabled) { await gatewayRequest("/config", { kind: "settings", value: s }); return; }
   const db = await getDb();
   await db.put("kv", JSON.parse(JSON.stringify(s)), "settings");
 }
@@ -78,17 +82,20 @@ export async function saveSettings(s: Settings): Promise<void> {
 // ---- Heads ----
 
 export async function listHeads(): Promise<Head[]> {
+  if (cloudEnabled) return gatewayRequest<Head[]>("/config/heads");
   const db = await getDb();
   const all = await db.getAll("heads");
   return all.sort((a, b) => a.sort - b.sort || a.id - b.id);
 }
 
 export async function saveHead(h: Head): Promise<number> {
+  if (cloudEnabled) return (await gatewayRequest<{id: number}>("/config", { kind: "head", value: h })).id;
   const db = await getDb();
   return (await db.put("heads", h)) as number;
 }
 
 export async function deleteHeadRow(id: number): Promise<void> {
+  if (cloudEnabled) { await gatewayRequest("/config", {kind: "deleteHead", id}); return; }
   const db = await getDb();
   await db.delete("heads", id);
 }
@@ -96,17 +103,20 @@ export async function deleteHeadRow(id: number): Promise<void> {
 // ---- Fields ----
 
 export async function listFields(): Promise<FieldDef[]> {
+  if (cloudEnabled) return gatewayRequest<FieldDef[]>("/config/fields");
   const db = await getDb();
   const all = await db.getAll("fields");
   return all.sort((a, b) => a.sort - b.sort || a.id - b.id);
 }
 
 export async function saveField(f: FieldDef): Promise<number> {
+  if (cloudEnabled) return (await gatewayRequest<{id: number}>("/config", {kind: "field", value: f})).id;
   const db = await getDb();
   return (await db.put("fields", f)) as number;
 }
 
 export async function deleteFieldRow(id: number): Promise<void> {
+  if (cloudEnabled) { await gatewayRequest("/config", {kind: "deleteField", id}); return; }
   const db = await getDb();
   await db.delete("fields", id);
 }
@@ -114,17 +124,20 @@ export async function deleteFieldRow(id: number): Promise<void> {
 // ---- Receipts ----
 
 export async function listReceipts(): Promise<ReceiptWithItems[]> {
+  if (cloudEnabled) return cloudRequest<ReceiptWithItems[]>("/receipts");
   const db = await getDb();
   const all = await db.getAll("receipts");
   return all.sort((a, b) => b.receipt.id - a.receipt.id);
 }
 
 export async function getReceipt(id: number): Promise<ReceiptWithItems | undefined> {
+  if (cloudEnabled) return cloudGetReceipt(id);
   const db = await getDb();
   return db.get("receipts", id);
 }
 
 export async function putReceipt(row: ReceiptWithItems): Promise<void> {
+  if (cloudEnabled) { await cloudSave(row, true, crypto.randomUUID()); return; }
   const db = await getDb();
   await db.put("receipts", row);
 }
@@ -154,6 +167,7 @@ export interface BackupData {
 }
 
 export async function exportAll(): Promise<BackupData> {
+  if (cloudEnabled) { const [settings,heads,fields,receipts] = await Promise.all([loadSettings(),listHeads(),listFields(),listReceipts()]); return {version:1,settings,heads,fields,receipts}; }
   const db = await getDb();
   const [settings, heads, fields, receipts] = await Promise.all([
     loadSettings(),
@@ -166,6 +180,7 @@ export async function exportAll(): Promise<BackupData> {
 
 /** Replaces ALL local data with the backup. Used by Restore. */
 export async function importAll(data: BackupData): Promise<void> {
+  if (cloudEnabled) throw new Error("Restoring local backups into the shared register requires a reviewed data migration.");
   const db = await getDb();
   const tx = db.transaction(["kv", "heads", "fields", "receipts"], "readwrite");
   await Promise.all([
@@ -193,6 +208,7 @@ export async function importAll(data: BackupData): Promise<void> {
  * concurrent calls (e.g. React calling an effect twice) can't both see "empty" and double-insert.
  */
 export async function ensureSeedData(): Promise<void> {
+  if (cloudEnabled) return;
   const db = await getDb();
   const tx = db.transaction("heads", "readwrite");
   const store = tx.objectStore("heads");

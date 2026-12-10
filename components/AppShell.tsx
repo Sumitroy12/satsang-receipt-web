@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import CloudGate from "./CloudGate";
 import { StoreProvider, useStore } from "./store";
 import BottomNav from "./ui/BottomNav";
 import Toast from "./ui/Toast";
@@ -76,8 +77,8 @@ function useRegisterServiceWorker() {
 export default function AppShell() {
   useRegisterServiceWorker();
   return (
-    <StoreProvider>
+    <CloudGate><StoreProvider>
       <ShellBody />
-    </StoreProvider>
+    </StoreProvider></CloudGate>
   );
 }

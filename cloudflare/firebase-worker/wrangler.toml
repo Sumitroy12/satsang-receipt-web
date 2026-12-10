@@ -1,0 +1,21 @@
+name = "satsang-receipt-api"
+main = "worker.js"
+compatibility_date = "2026-12-09"
+workers_dev = true
+[vars]
+ALLOWED_ORIGIN = "https://sumitroy12.github.io"
+FIREBASE_PROJECT = "khushici"
+FIREBASE_API_KEY = "AIzaSyBaEmjmTERzXm01dWhkEIJzQYDRM1kAMdw"
+FIREBASE_EMAIL = "rsumit1996@gmail.com"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGnUQ6pgW4TmQKFZ"
+[[durable_objects.bindings]]
+name = "GATEWAY"
+class_name = "FirebaseGateway"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FirebaseGateway"]
+[observability]
+enabled = true
+redact_query_string = true
+[observability.traces]
+enabled = true

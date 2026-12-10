@@ -4,6 +4,7 @@
 import { fiscalYear, nextSeq, receiptNumber } from "../core/numbering";
 import { getReceipt, loadSettings, maxSeqForFy, nextReceiptId, putReceipt } from "./db";
 import { NewReceiptInput, Receipt, ReceiptStatus, ReceiptWithItems } from "./types";
+import { cloudEnabled, cloudSave } from "./cloud";
 
 function epochDay(d: Date): number {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
@@ -37,6 +38,7 @@ async function build(input: NewReceiptInput): Promise<ReceiptWithItems> {
   if (input.editId != null) {
     const old = await getReceipt(input.editId);
     if (!old) throw new ValidationError("receipt gone");
+    if (cloudEnabled && input.baseRevision !== old.receipt.cloudRevision) throw new ValidationError("Receipt changed on another device. Refresh and reopen the receipt.");
     if (old.receipt.status !== "ACTIVE") throw new ValidationError("cancelled");
     if (old.receipt.fy !== fy) throw new ValidationError("other financial year");
     const now = Date.now();
@@ -77,13 +79,13 @@ async function build(input: NewReceiptInput): Promise<ReceiptWithItems> {
     return { receipt: edited, items: input.items };
   }
 
-  const seq = nextSeq(await maxSeqForFy(fy), fy, s.floorFy, s.floor);
-  const id = await nextReceiptId();
+  const seq = cloudEnabled ? 0 : nextSeq(await maxSeqForFy(fy), fy, s.floorFy, s.floor);
+  const id = cloudEnabled ? 0 : await nextReceiptId();
   const receipt: Receipt = {
     id,
     fy,
     seq,
-    receiptNo: receiptNumber(s.prefix, fy, seq),
+    receiptNo: cloudEnabled ? "Assigned on save" : receiptNumber(s.prefix, fy, seq),
     epochDay: epochDay(input.date),
     donorName: input.donorName.trim(),
     phone: input.phone,
@@ -107,12 +109,14 @@ async function build(input: NewReceiptInput): Promise<ReceiptWithItems> {
 
 /** The receipt as it would be saved now. Used for preview; number can still change until Save. */
 export async function previewReceipt(input: NewReceiptInput): Promise<ReceiptWithItems> {
+  input.requestId ??= crypto.randomUUID();
   return build(input);
 }
 
 /** Saves a new receipt, or the edit of an old one. */
 export async function saveReceipt(input: NewReceiptInput): Promise<ReceiptWithItems> {
   const draft = await build(input);
+  if (cloudEnabled) return cloudSave(draft, input.editId != null, input.requestId ??= crypto.randomUUID());
   await putReceipt(draft);
   return draft;
 }

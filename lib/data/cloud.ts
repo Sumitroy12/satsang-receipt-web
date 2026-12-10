@@ -1,0 +1,40 @@
+"use client";
+import { openDB } from "idb";
+import type { ReceiptWithItems } from "./types";
+import { gatewaySignedIn, gatewaySignIn, gatewaySignOut, gatewayRequest, gatewayReceipts } from "./gateway";
+export const cloudEnabled = true;
+export const hasCloudSession = gatewaySignedIn;
+export const cloudSignOut = gatewaySignOut;
+export const cloudSignIn = gatewaySignIn;
+export function watchCloudSession(update: () => void) {
+  update(); window.addEventListener("cloud-session", update);
+  return () => window.removeEventListener("cloud-session", update);
+}
+export async function cloudGetReceipt(id: number): Promise<ReceiptWithItems | undefined> {
+  return (await gatewayRequest<ReceiptWithItems | null>("/receipts/" + id)) ?? undefined;
+}
+export async function cloudRequest<T>(path: string): Promise<T> {
+  if (path === "/status") { const result = await gatewayRequest<{ ready: boolean }>(path); return { driveConnected: result.ready } as T; }
+  if (path === "/receipts") return await gatewayReceipts() as T;
+  throw new Error("Unknown register operation");
+}
+interface Operation { requestId: string; edit: boolean; row: ReceiptWithItems; createdAt: number; saved?: ReceiptWithItems }
+const outbox = () => openDB("satsang-firestore-outbox", 1, { upgrade(db) { db.createObjectStore("operations", { keyPath: "requestId" }); } });
+export async function pendingCloudSaves(): Promise<Operation[]> { return ((await (await outbox()).getAll("operations")) as Operation[]).filter(op => !op.saved); }
+export async function cloudSave(row: ReceiptWithItems, edit: boolean, requestId: string): Promise<ReceiptWithItems> {
+  const local = await outbox();
+  let operation: Operation | undefined = await local.get("operations", requestId);
+  if (operation?.saved) return operation.saved;
+  if (!operation) { operation = { requestId, edit, row, createdAt: Date.now() }; await local.put("operations", operation); window.dispatchEvent(new Event("cloud-outbox")); }
+  const savedOperation = operation;
+  const response = await gatewayRequest<{ state: string; data: ReceiptWithItems }>("/receipts", savedOperation);
+  const result = response.data;
+  await local.put("operations", { ...savedOperation, saved: result });
+  window.dispatchEvent(new Event("cloud-outbox"));
+  return result;
+}
+export async function retryCloudSave(requestId: string) {
+  const operation: Operation | undefined = await (await outbox()).get("operations", requestId);
+  if (!operation) throw new Error("Pending save not found");
+  return cloudSave(operation.row, operation.edit, requestId);
+}

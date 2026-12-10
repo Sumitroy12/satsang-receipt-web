@@ -15,6 +15,7 @@ import {
 import { Str } from "./strings";
 
 export interface Draft {
+  baseRevision?: number;
   editId: number | null;
   date: Date;
   name: string;
@@ -130,6 +131,7 @@ export function validateDraft(draft: Draft, heads: Head[], fields: FieldDef[]): 
       custom: [...custom, ...draft.kept],
       lang: draft.lang,
       editId: draft.editId,
+      baseRevision: draft.baseRevision,
     },
   };
 }
@@ -155,6 +157,7 @@ export function draftFromReceipt(data: ReceiptWithItems, fields: FieldDef[]): Dr
   for (const it of data.items) amounts[it.headId] = (it.amountPaise / 100).toString();
   return {
     editId: r.id,
+    baseRevision: r.cloudRevision,
     date: new Date(r.epochDay * 86_400_000),
     name: r.donorName,
     phone: r.phone ? "+" + r.phone : "",

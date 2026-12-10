@@ -69,6 +69,7 @@ export function useStore(): StoreValue {
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [settings, setSettings] = useState<Settings>(defaultSettings());
   const [heads, setHeads] = useState<Head[]>([]);
   const [fields, setFields] = useState<FieldDef[]>([]);
@@ -93,16 +94,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshAll().then(() => setReady(true));
+    refreshAll().then(() => setReady(true)).catch(e => setLoadError(e instanceof Error ? e.message : "Unable to open the receipt register"));
   }, [refreshAll]);
 
   const updateSettings = useCallback(async (change: (s: Settings) => Settings) => {
-    setSettings((current) => {
-      const next = change(current);
-      dbSaveSettings(next);
-      return next;
-    });
-  }, []);
+    const next = change(settings);
+    await dbSaveSettings(next);
+    setSettings(next);
+  }, [settings]);
 
   const go = useCallback((s: Screen) => setStack((st) => [...st, s]), []);
   const back = useCallback(() => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st)), []);
@@ -184,6 +183,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
+  if (loadError) return <main className="screen-body"><h1>Unable to open receipt register</h1><p role="alert">{loadError}</p><button className="btn" onClick={() => { setLoadError(""); refreshAll().then(() => setReady(true)).catch(e => setLoadError(e.message)); }}>Retry</button></main>;
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

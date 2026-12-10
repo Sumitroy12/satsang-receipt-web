@@ -39,3 +39,8 @@ No manual steps.
 - The Restore action is gated by a PIN (`lib/ui/devPin.ts`) so only the app's maker can wipe a
   mandir's data by mistake; changeable from Settings. This is a UX speed bump, not real security —
   there's no server to enforce it against someone who opens devtools.
+# Shared backend
+
+The frontend stays on GitHub Pages. Receipt data, shared configuration, and central
+numbering now use Firebase through a protected Cloudflare gateway. See
+[shared register setup](docs/SHARED_REGISTER.md) for access, deployment, and checks.
