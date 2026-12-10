@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { langLabel } from "../lib/core/lang";
 import {
   downloadTranslationModel,
   isTranslationModelReady,
+  translationDownloadState,
   onTranslationProgress,
   TranslationLanguage,
 } from "../lib/pdf/translate";
@@ -22,6 +23,24 @@ export default function TranslationPacks() {
   }));
   const [progress, setProgress] = useState(0),
     [error, setError] = useState("");
+  useEffect(() => {
+    const sync = () => {
+      const hi = translationDownloadState("hi"),
+        bn = translationDownloadState("bn");
+      setReady({ hi: hi.ready, bn: bn.ready });
+      setDownloading(hi.downloading ? "hi" : bn.downloading ? "bn" : null);
+      setProgress(
+        hi.downloading ? hi.progress : bn.downloading ? bn.progress : 0,
+      );
+    };
+    const offHi = onTranslationProgress(sync, "hi"),
+      offBn = onTranslationProgress(sync, "bn");
+    sync();
+    return () => {
+      offHi();
+      offBn();
+    };
+  }, []);
   async function download(target: TranslationLanguage) {
     setDownloading(target);
     setProgress(0);
@@ -40,6 +59,10 @@ export default function TranslationPacks() {
     <section className="card translation-packs">
       <h2>{Str.translationPacks.get(lang)}</h2>
       <p className="hint">{Str.translationPacksHint.get(lang)}</p>
+      <p className="hint">
+        Hindi and Bengali download automatically after sign-in, one at a time.
+        You can also download or retry each pack here.
+      </p>
       {(["hi", "bn"] as TranslationLanguage[]).map((target) => (
         <div className="translation-pack" key={target}>
           <div>

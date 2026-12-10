@@ -75,7 +75,12 @@ compact rectangular segmented controls. All primary mobile actions are at least
 Use shared buttons, fields, status dots, navigation and empty states. All list rows
 are keyboard-operable buttons. Receipt entry uses labelled donor, payment and
 amount sections. Password visibility is explicit. Registration explains approval
-before submission. Staff access appears only for the administrator.
+before submission. Staff access appears for administrators; only the owner sees
+controls for granting and removing admin roles. File selectors use the maroon
+action style, with the signature preview and supported image limits beside them.
+
+PWA identity is English: Satsang Receipts. The app icon is a cream mandir and
+receipt emblem on maroon; its maskable version includes additional safe padding.
 
 ## Do's and Don'ts
 Use the mandir photo consistently on sign-in, home and receipts. Use real stored data,

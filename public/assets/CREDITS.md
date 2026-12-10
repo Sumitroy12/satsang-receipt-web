@@ -25,3 +25,5 @@ https://huggingface.co/udgamlabs/Paar-en-bn
 
 Names and reference numbers are preserved. Translated output should be checked
 in the receipt preview. The app keeps English text when translation is unavailable.
+
+PWA icon (public/icons): generated with OpenAI imagegen for this application, December 2026. Prompt: cream three-spire mandir and receipt emblem on maroon, muted gold accent, no text or portraits; resized for install icons.

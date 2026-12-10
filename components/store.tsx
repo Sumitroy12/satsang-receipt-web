@@ -27,6 +27,7 @@ import {
   defaultSettings,
 } from "../lib/data/types";
 import { Draft, draftFromReceipt, emptyDraft } from "../lib/ui/draft";
+import { currentCollection } from "../lib/data/gateway";
 
 export type Screen =
   | { kind: "home" }
@@ -160,6 +161,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const startNew = useCallback(() => {
+    if (currentCollection()?.status === "closed") {
+      setMessage(
+        new Text3(
+          "This collection is closed. Ask the administrator to reopen it.",
+        ),
+      );
+      return;
+    }
     setDraft(emptyDraft(settings.uiLang));
     go({ kind: "newReceipt" });
   }, [settings.uiLang, go]);

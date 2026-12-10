@@ -19,6 +19,11 @@ import {
   cloudSave,
 } from "./cloud";
 import { gatewayRequest } from "./gateway";
+import {
+  currentCollection,
+  CollectionRegister,
+  collectionPath,
+} from "./gateway";
 
 interface Schema extends DBSchema {
   kv: { key: string; value: unknown };
@@ -64,6 +69,17 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
     o[key] && typeof o[key] === "object" ? Text3.fromJSON(o[key]) : fallback;
   return {
     setupDone: Boolean(o.setupDone),
+    collectionId:
+      typeof o.collectionId === "string"
+        ? o.collectionId
+        : currentCollection()?.id || "",
+    collectionArea:
+      typeof o.collectionArea === "string" ? o.collectionArea : "",
+    collectionName:
+      typeof o.collectionName === "string"
+        ? o.collectionName
+        : "Arghya collection",
+    mandirCode: typeof o.mandirCode === "string" ? o.mandirCode : "SR",
     mandirName: text("mandirName", d.mandirName),
     greeting: text("greeting", d.greeting),
     address: text("address", d.address),
@@ -106,7 +122,10 @@ export async function loadSettings(): Promise<Settings> {
 
 export async function saveSettings(s: Settings): Promise<void> {
   if (cloudEnabled) {
-    await gatewayRequest("/config", { kind: "settings", value: s });
+    await gatewayRequest(
+      s.collectionId ? collectionPath(s.collectionId, "/config") : "/config",
+      { kind: "settings", value: s },
+    );
     return;
   }
   const db = await getDb();
@@ -216,6 +235,7 @@ export async function nextReceiptId(): Promise<number> {
 // ---- Full-data export/import (backup) ----
 
 export interface BackupData {
+  collection?: CollectionRegister;
   version: number;
   settings: Settings;
   heads: Head[];
@@ -225,13 +245,21 @@ export interface BackupData {
 
 export async function exportAll(): Promise<BackupData> {
   if (cloudEnabled) {
+    const collection = currentCollection();
     const [settings, heads, fields, receipts] = await Promise.all([
       loadSettings(),
       listHeads(),
       listFields(),
       listReceipts(),
     ]);
-    return { version: 1, settings, heads, fields, receipts };
+    return {
+      version: 1,
+      settings,
+      heads,
+      fields,
+      receipts,
+      collection: collection || undefined,
+    };
   }
   const db = await getDb();
   const [settings, heads, fields, receipts] = await Promise.all([

@@ -89,7 +89,7 @@ export const Str = {
   // Settings
   appLanguage: t("ऐप की भाषा", "অ্যাপের ভাষা", "App language"),
   templePhoto: t("श्री मंदिर की तस्वीर", "শ্রী মন্দিরের ছবি", "Sri Mandir photo"),
-  templePhotoHint: t("अपलोड की गई तस्वीर साइन-इन, होम और रसीद पर दिखेगी। तस्वीर न होने पर देवघर की तस्वीर दिखेगी।", "আপলোড করা ছবি সাইন-ইন, হোম ও রসিদে দেখানো হবে। ছবি না থাকলে দেওঘরের ছবি দেখানো হবে।", "Your uploaded photo appears on sign-in, home and receipts. Deoghar is the default."),
+  templePhotoHint: t("अपलोड की गई तस्वीर इस मंदिर की होम स्क्रीन और रसीद पर दिखेगी। तस्वीर न होने पर देवघर की तस्वीर दिखेगी।", "আপলোড করা ছবি এই মন্দিরের হোম স্ক্রিন ও রসিদে দেখানো হবে। ছবি না থাকলে দেওঘরের ছবি দেখানো হবে।", "Shown on this mandir’s home screen and receipts. Deoghar is the default."),
   defaultTemplePhoto: t("देवघर की तस्वीर रखें", "দেওঘরের ছবি ব্যবহার করুন", "Use default Deoghar photo"),
   savingPhoto: t("तस्वीर सहेज रहे हैं…", "ছবি সংরক্ষণ হচ্ছে…", "Saving mandir photo…"),
   translationPacks: t("रसीद के लिए अनुवाद", "রসিদের জন্য অনুবাদ", "Receipt translation packs"),

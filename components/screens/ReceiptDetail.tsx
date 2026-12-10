@@ -16,6 +16,7 @@ import { useStore } from "../store";
 import Icon from "../ui/Icon";
 import SimpleHeader from "../ui/SimpleHeader";
 import Sheet from "../ui/Sheet";
+import { currentCollection } from "../../lib/data/gateway";
 
 export default function ReceiptDetail({ id }: { id: number }) {
   const {
@@ -32,6 +33,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
     setBusy,
   } = useStore();
   const lang = settings.uiLang;
+  const closed = currentCollection()?.status === "closed";
   const data = receipts.find((r) => r.receipt.id === id);
   const [sheet, setSheet] = useState<"cancel" | "phone" | null>(null);
   const [reason, setReason] = useState("");
@@ -185,6 +187,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
                 key={l}
                 className={`chip ${r.lang === l ? "chip-active" : ""}`}
                 onClick={() => onLang(l)}
+                disabled={closed}
               >
                 {langLabel(l)}
               </button>
@@ -192,7 +195,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
           </div>
         </div>
 
-        {r.status === "ACTIVE" && (
+        {r.status === "ACTIVE" && !closed && (
           <button className="btn btn-primary" disabled={busy} onClick={send}>
             {busy ? (
               <span className="spinner" />
@@ -217,7 +220,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
           </button>
         </div>
         <div className="btn-row">
-          {r.status === "ACTIVE" && (
+          {r.status === "ACTIVE" && !closed && (
             <button
               className="btn btn-secondary"
               onClick={() => editReceipt(data)}
@@ -228,13 +231,14 @@ export default function ReceiptDetail({ id }: { id: number }) {
           )}
           <button
             className="btn btn-secondary"
+            disabled={closed}
             onClick={() => copyFromReceipt(data)}
           >
             <Icon name="copy" size={17} />
             {Str.newFromThis.get(lang)}
           </button>
         </div>
-        {r.status === "ACTIVE" && (
+        {r.status === "ACTIVE" && !closed && (
           <button
             className="btn btn-secondary"
             onClick={() => {
@@ -246,7 +250,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
             {Str.changeNumber.get(lang)}
           </button>
         )}
-        {r.status === "ACTIVE" && (
+        {r.status === "ACTIVE" && !closed && (
           <button className="btn btn-danger" onClick={() => setSheet("cancel")}>
             <Icon name="cancel" size={17} />
             {Str.cancelReceipt.get(lang)}

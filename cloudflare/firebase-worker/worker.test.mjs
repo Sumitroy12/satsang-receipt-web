@@ -47,7 +47,7 @@ test('staff registration requires approval, keeps passwords hashed, and revokes 
   await assert.rejects(g.register({...registration,email:'owner@example.com'},'another-ip'),/already has an account/);
   await assert.rejects(g.register(registration,'another-ip'),/already has an account/);
   await assert.rejects(g.register({...registration,email:'other@example.com',password:'short'},'another-ip'),/12 to 128/);
-  await g.updateStaff({id:person.id,status:'active'});
+  await g.updateStaff({id:person.id,status:'active'},{role:'admin',isOwner:true});
   const session=await g.login(registration.password,'login-ip','staff@example.com');
   assert.equal((await g.authorize(session,'login-ip',false)).role,'staff');
   const env={ALLOWED_ORIGIN:'https://mandir.example',GATEWAY:{getByName:()=>g}};
@@ -57,10 +57,35 @@ test('staff registration requires approval, keeps passwords hashed, and revokes 
   assert.equal(deniedWrite.status,403);
   const admin=await g.login('administrator-secret','admin-ip','owner@example.com');
   assert.equal((await g.authorize(admin,'admin-ip',false)).role,'admin');
-  await g.updateStaff({id:person.id,status:'disabled'});
+  await g.updateStaff({id:person.id,status:'disabled'},{role:'admin',isOwner:true});
   await assert.rejects(g.authorize(session,'login-ip',false),/Please sign in/);
   await assert.rejects(g.login(registration.password,'login-ip','staff@example.com'),/does not have access/);
   await g.signOut(admin);await assert.rejects(g.authorize(admin,'admin-ip',false),/Please sign in/);
+});
+
+test('owner delegates approval to admins, roles cannot be self-elevated, and demotion takes effect immediately', async () => {
+  const g=gateway();g.env.SHARED_PASSWORD='owner-password';g.env.FIREBASE_EMAIL='owner@example.com';
+  const owner={role:'admin',isOwner:true};
+  await g.register({name:'Delegated admin',email:'admin@example.com',password:'test-password-12345'},'admin-register');
+  const admin=(await g.staffAccounts())[0];
+  await g.updateStaff({id:admin.id,status:'active'},owner);
+  const session=await g.login('test-password-12345','admin-login','admin@example.com');
+  await assert.rejects(g.updateStaff({id:admin.id,status:'active',role:'admin'},{role:'staff'}),/Administrator access/);
+  await g.updateStaff({id:admin.id,status:'active',role:'admin'},owner);
+  const identity=await g.authorize(session,'admin-api',false);
+  assert.equal(identity.role,'admin');assert.equal(identity.isOwner,false);
+  await g.register({name:'Pending staff',email:'pending@example.com',password:'pending-password-123'},'staff-register');
+  const pending=(await g.staffAccounts()).find(p=>p.email==='pending@example.com');
+  const env={ALLOWED_ORIGIN:'https://mandir.example',GATEWAY:{getByName:()=>g}};
+  const headers={Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'};
+  const call=body=>worker.fetch(new Request('https://api.example/staff',{method:'POST',headers,body:JSON.stringify(body)}),env);
+  assert.equal((await call({id:pending.id,status:'active'})).status,200,'delegated admin approves staff');
+  assert.equal((await call({id:pending.id,status:'active',role:'admin'})).status,403,'only owner grants admin');
+  assert.equal((await call({id:admin.id,status:'disabled'})).status,403,'delegated admin cannot disable admins');
+  await g.updateStaff({id:admin.id,status:'active',role:'staff'},owner);
+  assert.equal((await g.authorize(session,'admin-api',false)).role,'staff');
+  assert.equal((await call({id:pending.id,status:'disabled'})).status,403,'old session loses admin privileges immediately');
+  await assert.rejects(g.updateStaff({id:'admin',status:'disabled'},owner),/not found/,'owner account cannot be changed through staff endpoint');
 });
 
 test('Firebase gateway and deployed-rule source: concurrency, retries, stale edits, and unauthorized access', async () => {
@@ -87,4 +112,68 @@ test('Firebase gateway and deployed-rule source: concurrency, retries, stale edi
   const created = await g.saveConfig({ kind: 'head', value: { id: 0, nameHi: 'New', nameBn: 'New', nameEn: 'New', sort: 3, active: true, quickAmounts: '' } });
   assert.equal(created.id, 4);
   assert.equal((await g.config('heads')).length, 4);
+});
+
+test('collection separation, central mandir codes, closed registers and atomic numbering', async () => {
+  await originalFetch('http://127.0.0.1:8089/emulator/v1/projects/' + project + '/databases/(default)/documents', { method: 'DELETE' });
+  const legacy=gateway();
+  await legacy.save(operation());await legacy.save(operation());
+  for(const id of [1,2]){
+    const response=await originalFetch(base+'/receipts/'+id,{headers:{Authorization:'Bearer '+token(uid)}});const document=await response.json();
+    const fields=document.fields.receipt.mapValue.fields;
+    for(const name of ['collectionId','collectionName','collectionArea','mandirName','mandirCode','mandirSequence','mandirReceiptNo','mandirNumberKey'])delete fields[name];
+    const seeded=await originalFetch(base+'/receipts/'+id,{method:'PATCH',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:JSON.stringify({fields:document.fields})});assert.equal(seeded.status,200,'seed a legacy receipt without collection metadata in the emulator');
+  }
+
+  const g=gateway();
+  const createRequest={creationId:crypto.randomUUID(),name:'Creation retry',mandirName:'Retry test mandir',mandirCode:'RETRY',area:'',status:'open'};
+  const firstCreated=await g.updateCollection(createRequest);const secondCreated=await g.updateCollection(createRequest);assert.equal(firstCreated.id,secondCreated.id);assert.equal((await g.collections()).filter(r=>r.id===firstCreated.id).length,1);
+  const chandrapur=await g.updateCollection({name:'Arghya collection',mandirName:'Sri Mandir, Chandrapur',mandirCode:'SVNCP',area:'Chandrapur',status:'open'});
+  const pune=await g.updateCollection({name:'Arghya collection',mandirName:'Sri Mandir, Pune',mandirCode:'SCPNE',area:'Pune',status:'open'});
+  const c1=operation(),p1=operation(),c2=operation();
+  const [a,b,c]=await Promise.all([g.save(c1,chandrapur.id),g.save(p1,pune.id),g.save(c2,chandrapur.id)]);
+  assert.equal(a.data.receipt.receiptNo,'SVNCP/2026-27/0001');
+  assert.equal(b.data.receipt.receiptNo,'SCPNE/2026-27/0001');
+  assert.equal(c.data.receipt.receiptNo,'SVNCP/2026-27/0002');
+  assert.equal((await g.save(operation(),'main')).data.receipt.receiptNo,'SR/2026-27/0003');
+  assert.equal((await g.save(c1,chandrapur.id)).data.receipt.id,a.data.receipt.id);
+  await assert.rejects(g.save(c1,pune.id),/different register/);
+  assert.equal((await g.list(null,chandrapur.id)).rows.length,2);
+  assert.equal((await g.list(null,pune.id)).rows.length,1);
+  assert.equal((await g.list(null,'main')).rows.length,3);
+  await assert.rejects(g.receipt(a.data.receipt.id,pune.id),/not found in this register/);
+  const forged={...a.data,receipt:{...a.data.receipt,collectionId:pune.id}};
+  await assert.rejects(g.save({requestId:crypto.randomUUID(),edit:true,row:forged},pune.id),/not found in this register/);
+  const edited=await g.save({requestId:crypto.randomUUID(),edit:true,row:{...a.data,receipt:{...a.data.receipt,donorName:'Corrected in Chandrapur'}}},chandrapur.id);
+  assert.equal(edited.data.receipt.receiptNo,a.data.receipt.receiptNo);
+  assert.equal(edited.data.receipt.cloudRevision,2);
+  const secondArea=await g.updateCollection({name:'Second area',mandirName:chandrapur.mandirName,mandirCode:'SVNCP',area:'West',status:'open'});
+  const d=await g.save(operation(),secondArea.id);assert.equal(d.data.receipt.receiptNo,'SVNCP/2026-27/0003');
+  assert.equal((await g.list(null,chandrapur.id)).rows.length,2);
+  assert.equal((await g.list(null,secondArea.id)).rows.length,1);
+  await g.saveConfig({kind:'head',value:{id:0,nameHi:'A',nameBn:'A',nameEn:'Chandrapur only',sort:3,active:true,quickAmounts:''}},chandrapur.id);
+  assert.equal((await g.config('heads',chandrapur.id)).length,4);
+  assert.equal((await g.config('heads',pune.id)).length,3);
+  await assert.rejects(g.saveConfig({kind:'settings',value:{collectionId:chandrapur.id}},pune.id),/different register/);
+  assert.equal((await g.config('settings',pune.id)).mandirName.en,pune.mandirName);
+  await assert.rejects(g.updateCollection({...chandrapur,mandirCode:'OTHER'}),/cannot change/);
+  const pending=operation();
+  await Promise.all([g.save(pending,chandrapur.id),g.updateCollection({...chandrapur,status:'closed'})]);
+  await assert.rejects(g.save(operation(),chandrapur.id),/collection is closed/);
+  assert.equal((await g.save(pending,chandrapur.id)).state,'saved','retry of committed save still works after closure');
+  assert.ok((await g.list(null,chandrapur.id)).rows.length>0,'closed history remains readable');
+  await g.updateCollection({...chandrapur,status:'open'});
+  assert.equal((await g.save(operation(),chandrapur.id)).data.receipt.receiptNo,'SVNCP/2026-27/0005');
+  g.env.SHARED_PASSWORD='admin-password';g.env.FIREBASE_EMAIL='owner@example.com';
+  await g.register({name:'Staff',email:'staff@example.com',password:'long-test-password'},'registration-ip');
+  const staff=(await g.staffAccounts())[0];await g.updateStaff({id:staff.id,status:'active'},{role:'admin',isOwner:true});
+  const session=await g.login('long-test-password','staff-ip','staff@example.com');
+  const env={ALLOWED_ORIGIN:'https://mandir.example',GATEWAY:{getByName:()=>g}};
+  const headers={Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'};
+  const forbidden=await worker.fetch(new Request('https://api.example/collections',{method:'POST',headers,body:JSON.stringify({...pune,status:'closed'})}),env);
+  assert.equal(forbidden.status,403);
+  const scoped=await worker.fetch(new Request('https://api.example/collections/'+pune.id+'/receipts',{headers}),env);
+  assert.equal(scoped.status,200);assert.equal((await scoped.json()).rows.length,1);
+  const catalog=await worker.fetch(new Request('https://api.example/collections',{headers}),env);
+  assert.equal(catalog.status,200);assert.ok((await catalog.json()).length>=3);
 });

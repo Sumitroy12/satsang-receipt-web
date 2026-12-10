@@ -54,6 +54,8 @@ export class FirebaseGateway extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS configuration (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS staff (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, salt TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS session_staff (session_id TEXT PRIMARY KEY, staff_id TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS staff_roles (staff_id TEXT PRIMARY KEY, role TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS collection_registers (id TEXT PRIMARY KEY, value TEXT NOT NULL)');
   }
   rows(query,...values){return this.sql.exec(query,...values).toArray();}
   limit(key,max,period=60000) {
@@ -97,16 +99,21 @@ export class FirebaseGateway extends DurableObject {
     this.limit((write?'write:':'read:')+hashed,write?40:120);
     const identity=this.rows('SELECT staff_id FROM session_staff WHERE session_id=?',hashed)[0];
     if(!identity)throw new ApiError(401,'Please sign in');
-    if(identity.staff_id==='admin')return {role:'admin',name:'Administrator',email:this.env.FIREBASE_EMAIL};
+    if(identity.staff_id==='admin')return {role:'admin',isOwner:true,name:'Administrator',email:this.env.FIREBASE_EMAIL};
     const user=this.rows("SELECT id,name,email FROM staff WHERE id=? AND status='active'",identity.staff_id)[0];
     if(!user)throw new ApiError(401,'Please sign in');
-    return {...user,role:'staff'};
+    return {...user,isOwner:false,role:this.rows('SELECT role FROM staff_roles WHERE staff_id=?',user.id)[0]?.role||'staff'};
   }
   async signOut(token){const id=Array.from(await digest(token)).join('-');this.sql.exec('DELETE FROM sessions WHERE id=?',id);this.sql.exec('DELETE FROM session_staff WHERE session_id=?',id);return {ok:true};}
-  async staffAccounts(){return this.rows('SELECT id,email,name,status,created FROM staff ORDER BY created DESC');}
-  async updateStaff(body){
-    if(typeof body?.id!=='string'||!['active','rejected','disabled'].includes(body.status))throw new ApiError(400,'Invalid staff update');
-    if(!this.rows('SELECT id FROM staff WHERE id=?',body.id).length)throw new ApiError(404,'Staff account not found');
+  async staffAccounts(){return this.rows("SELECT s.id,s.email,s.name,s.status,s.created,COALESCE(r.role,'staff') AS role FROM staff s LEFT JOIN staff_roles r ON r.staff_id=s.id ORDER BY s.created DESC");}
+  async updateStaff(body,actor){
+    if(actor?.role!=='admin')throw new ApiError(403,'Administrator access required');
+    if(typeof body?.id!=='string'||!['active','rejected','disabled'].includes(body.status)|| (body.role!==undefined&&!['admin','staff'].includes(body.role)))throw new ApiError(400,'Invalid staff update');
+    const target=(await this.staffAccounts()).find(p=>p.id===body.id);
+    if(!target)throw new ApiError(404,'Staff account not found');
+    if(!actor.isOwner&&(body.role!==undefined||target.role==='admin'))throw new ApiError(403,'Only the owner can manage administrators');
+    if(body.role==='admin'&&body.status!=='active')throw new ApiError(400,'Approve access before making an administrator');
+    if(body.role!==undefined)this.sql.exec('INSERT INTO staff_roles VALUES (?,?) ON CONFLICT(staff_id) DO UPDATE SET role=excluded.role',body.id,body.role);
     this.sql.exec('UPDATE staff SET status=? WHERE id=?',body.status,body.id);
     if(body.status!=='active'){
       this.sql.exec('DELETE FROM sessions WHERE id IN (SELECT session_id FROM session_staff WHERE staff_id=?)',body.id);
@@ -126,17 +133,80 @@ export class FirebaseGateway extends DurableObject {
     if(response.status===404 && body===undefined)return null; if(!response.ok){const e=await response.json().catch(()=>({})); if(e.error?.status==='ABORTED'||e.error?.status==='FAILED_PRECONDITION')throw new ApiError(409,'Transaction conflict'); throw new ApiError(503,'Database request failed');}
     return response.json();
   }
-  async receipt(id){const data=await this.api('/receipts/'+id);return data?decodeFields(data.fields):null;}
+  async receipt(id,collectionId='main'){
+    await this.collection(collectionId);
+    const data=await this.api('/receipts/'+id);if(!data)return null;
+    const row=decodeFields(data.fields);
+    if((row.receipt.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
+    return this.exposeRow(row,collectionId);
+  }
+  exposeRow(row,collectionId){
+    const receipt={...row.receipt,collectionId,seq:row.receipt.mandirSequence||row.receipt.seq,receiptNo:row.receipt.mandirReceiptNo||row.receipt.receiptNo};
+    delete receipt.mandirNumberKey;
+    return {receipt,items:row.items};
+  }
+  configKey(kind,collectionId='main'){return collectionId==='main'?kind:collectionId+':'+kind;}
+  async collections(){
+    if(!this.rows("SELECT id FROM collection_registers WHERE id='main'").length){
+      const settings=await this.config('settings');
+      const value={id:'main',name:'Existing receipt register',mandirName:settings?.mandirName?.en||settings?.mandirName?.hi||'Satsang Sri Mandir',mandirCode:'SR',area:'',status:'open',created:Date.now()};
+      this.sql.exec('INSERT OR IGNORE INTO collection_registers VALUES (?,?)','main',JSON.stringify(value));
+      if(!settings)this.sql.exec("INSERT OR IGNORE INTO configuration VALUES ('settings',?)",JSON.stringify({setupDone:true,uiLang:'en',languagePreferenceVersion:1,mandirName:{hi:'सत्संग श्री मंदिर',bn:'সৎসঙ্গ শ্রী মন্দির',en:value.mandirName},mandirCode:'SR',collectionArea:''}));
+    }
+    return this.rows('SELECT value FROM collection_registers').map(row=>JSON.parse(row.value)).sort((a,b)=>a.created-b.created);
+  }
+  async collection(id){
+    if(typeof id!=='string'||!/^([a-zA-Z0-9-]{1,80})$/.test(id))throw new ApiError(400,'Invalid collection register');
+    if(id==='main')await this.collections();
+    const row=this.rows('SELECT value FROM collection_registers WHERE id=?',id)[0];
+    if(!row)throw new ApiError(404,'Collection register not found');
+    return JSON.parse(row.value);
+  }
+  async updateCollection(body){
+    return this.enqueue(async()=>{
+      if(body?.creationId){
+        if(typeof body.creationId!=='string'||! /^[a-zA-Z0-9-]{20,80}$/.test(body.creationId))throw new ApiError(400,'Invalid register creation request');
+        const prior=this.rows('SELECT value FROM collection_registers WHERE id=?',body.creationId)[0];
+        if(prior){const value=JSON.parse(prior.value);if(typeof body.mandirName!=='string'||value.mandirCode!==body.mandirCode||value.mandirName!==body.mandirName.trim())throw new ApiError(409,'This creation request belongs to another register');return value;}
+      }
+      const old=body?.id?await this.collection(body.id):null;
+      for(const key of ['name','mandirName','area'])if(typeof body?.[key]!=='string'||body[key].length>200||(key!=='area'&&!body[key].trim()))throw new ApiError(400,'Enter a valid '+key);
+      if(!['open','closed'].includes(body.status))throw new ApiError(400,'Choose an open or closed register');
+      if(typeof body.mandirCode!=='string'||! /^[A-Z][A-Z0-9]{1,11}$/.test(body.mandirCode))throw new ApiError(400,'Enter the central mandir code, for example SVNCP or SCPNE');
+      if(old&&body.mandirCode!==(old.mandirCode||'SR'))throw new ApiError(409,'The mandir code cannot change after a register is created');
+      const existing=(await this.collections()).find(item=>item.id!==old?.id&&item.mandirCode===body.mandirCode);
+      if(existing&&existing.mandirName.toLowerCase()!==body.mandirName.trim().toLowerCase())throw new ApiError(409,'This central code already belongs to '+existing.mandirName+'. Use the same mandir name.');
+      if(!old&&(await this.collections()).length>=100)throw new ApiError(400,'Maximum 100 collection registers');
+      const value={id:old?.id||body.creationId||crypto.randomUUID(),name:body.name.trim(),mandirName:body.mandirName.trim(),mandirCode:body.mandirCode,area:body.area.trim(),status:body.status,created:old?.created||Date.now()};
+      return this.ctx.storage.transactionSync(()=>{
+        this.sql.exec('INSERT INTO collection_registers VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',value.id,JSON.stringify(value));
+        const key=this.configKey('settings',value.id),row=this.rows('SELECT value FROM configuration WHERE name=?',key)[0];
+        const settings=row?JSON.parse(row.value):{setupDone:true,uiLang:'en',languagePreferenceVersion:1};
+        const mandirName=settings.mandirName||{hi:'',bn:'',en:''};
+        settings.mandirName={...mandirName,en:value.mandirName};
+        settings.collectionArea=value.area;
+        settings.mandirCode=value.mandirCode;
+        settings.setupDone=true;
+        this.sql.exec('INSERT INTO configuration VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',key,JSON.stringify(settings));
+        return value;
+      });
+    });
+  }
 
   defaultHeads(){return [
     {id:1,nameHi:'प्रणामी',nameBn:'প্রণামী',nameEn:'Pranami',sort:0,active:true,quickAmounts:''},
     {id:2,nameHi:'दक्षिणा',nameBn:'দক্ষিণা',nameEn:'Dakshina',sort:1,active:true,quickAmounts:''},
     {id:3,nameHi:'आनंद बाज़ार',nameBn:'আনন্দ বাজার',nameEn:'Ananda Bazar',sort:2,active:true,quickAmounts:''}
   ];}
-  async config(kind) {
+  async config(kind,collectionId='main') {
     if(!['settings','heads','fields'].includes(kind))throw new ApiError(404,'Configuration not found');
-    const row=this.rows('SELECT value FROM configuration WHERE name=?',kind)[0];
-    return row?JSON.parse(row.value):(kind==='heads'?this.defaultHeads():kind==='fields'?[]:null);
+    const row=this.rows('SELECT value FROM configuration WHERE name=?',this.configKey(kind,collectionId))[0];
+    const value=row?JSON.parse(row.value):(kind==='heads'?this.defaultHeads():kind==='fields'?[]:null);
+    if(kind==='settings'){
+      const entry=this.rows('SELECT value FROM collection_registers WHERE id=?',collectionId)[0];
+      if(entry){const collection=JSON.parse(entry.value);return {...value,collectionId,setupDone:value?.setupDone??true,mandirName:{hi:'',bn:'',...value?.mandirName,en:collection.mandirName},mandirCode:collection.mandirCode||'SR',collectionArea:collection.area,collectionName:collection.name};}
+    }
+    return value;
   }
   async branding(ip) {
     this.limit('branding:'+ip,60);
@@ -144,18 +214,20 @@ export class FirebaseGateway extends DurableObject {
     const photo=settings?.templePhotoDataUrl;
     return {templePhotoDataUrl:typeof photo==='string'&&photo.length<=180000&&/^data:image\/(jpeg|png|webp);base64,/.test(photo)?photo:''};
   }
-  async saveConfig(body) {
+  async saveConfig(body,collectionId='main') {
     const kind=body?.kind;
     if(!['settings','head','field','deleteHead','deleteField'].includes(kind))throw new ApiError(400,'Invalid configuration operation');
     const name=kind==='settings'?'settings':kind==='head'||kind==='deleteHead'?'heads':'fields';
+    const key=this.configKey(name,collectionId);
     if(kind==='settings'&&(!body.value||typeof body.value!=='object'||Array.isArray(body.value)))throw new ApiError(400,'Invalid settings');
+    if(kind==='settings'&&body.value.collectionId&&body.value.collectionId!==collectionId)throw new ApiError(409,'Settings belong to a different register');
     if(kind==='head'||kind==='field'){
       const value=body.value;
       if(!value||!Number.isSafeInteger(value.id)||!Number.isFinite(value.sort)||typeof value.active!=='boolean')throw new ApiError(400,'Invalid configuration item');
       for(const key of(kind==='head'?['nameHi','nameBn','nameEn','quickAmounts']:['labelHi','labelBn','labelEn','options']))if(typeof value[key]!=='string'||value[key].length>4000)throw new ApiError(400,'Invalid configuration text');
     }
     return this.ctx.storage.transactionSync(()=>{
-      const old=this.rows('SELECT value FROM configuration WHERE name=?',name)[0];
+      const old=this.rows('SELECT value FROM configuration WHERE name=?',key)[0];
       let value=old?JSON.parse(old.value):(name==='heads'?this.defaultHeads():name==='fields'?[]:null),id=0;
       if(kind==='settings')value=body.value;
       else if(kind.startsWith('delete')){if(!Number.isSafeInteger(body.id))throw new ApiError(400,'Invalid item ID');value=value.filter(item=>item.id!==body.id);}
@@ -164,28 +236,37 @@ export class FirebaseGateway extends DurableObject {
         value=[...value.filter(item=>item.id!==id),{...body.value,id}].sort((a,b)=>a.sort-b.sort||a.id-b.id);
         if(value.length>1000)throw new ApiError(400,'Too many configuration items');
       }
-      this.sql.exec('INSERT INTO configuration VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',name,JSON.stringify(value));
+      this.sql.exec('INSERT INTO configuration VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',key,JSON.stringify(value));
       return {id};
     });
   }
-  async list(since){
+  async list(since,collectionId='main'){
+    await this.collection(collectionId);
     const q={from:[{collectionId:'receipts'}],orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}]};
     if(since){if(!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since)||!Number.isFinite(Date.parse(since)))throw new ApiError(400,'Invalid sync cursor'); q.where={fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',value:{timestampValue:since}}};}
+    if(!since&&collectionId!=='main'){
+      q.where={fieldFilter:{field:{fieldPath:'receipt.collectionId'},op:'EQUAL',value:{stringValue:collectionId}}};
+      delete q.orderBy;
+    }
     const results=await this.api(':runQuery',{structuredQuery:q});
     let cursor=since||null;const rows=[];
-    for(const result of results){if(!result.document)continue; const data=decodeFields(result.document.fields); rows.push({receipt:data.receipt,items:data.items});cursor=data.updatedAt;}
+    for(const result of results){if(!result.document)continue; const data=decodeFields(result.document.fields);if(!cursor||data.updatedAt>cursor)cursor=data.updatedAt;if((data.receipt.collectionId||'main')===collectionId)rows.push(this.exposeRow(data,collectionId));}
     return {rows,cursor};
   }
-  async save(body){
+  async enqueue(task){
     if(this.queuedSaves>=50)throw new ApiError(429,'The register is busy. Please retry this save shortly.');
     this.queuedSaves++;
-    const result=this.saveTail.then(()=>this.commitReceipt(body));
+    const result=this.saveTail.then(task);
     this.saveTail=result.then(()=>{this.queuedSaves--;},()=>{this.queuedSaves--;});
     return result;
   }
-  async commitReceipt(body){
+  async save(body,collectionId='main'){return this.enqueue(()=>this.commitReceipt(body,collectionId));}
+  async commitReceipt(body,collectionId='main'){
+    const collection=await this.collection(collectionId);
     if(typeof body?.requestId!=='string'||!/^[a-zA-Z0-9-]{20,100}$/.test(body.requestId))throw new ApiError(400,'Invalid save request');
     const row=validate(body.row);if(row.items.length>20)throw new ApiError(400,'Maximum 20 receipt items');
+    if(body.edit===true&&(!Number.isSafeInteger(row.receipt.id)||row.receipt.id<1))throw new ApiError(400,'Invalid receipt ID');
+    if(row.receipt.collectionId&&row.receipt.collectionId!==collectionId)throw new ApiError(409,'This receipt belongs to a different register');
     for(let attempt=0;attempt<5;attempt++){
       const started=await this.api(':beginTransaction',{options:{readWrite:{}}});const transaction=started.transaction;
       try{
@@ -193,22 +274,34 @@ export class FirebaseGateway extends DurableObject {
         if(body.edit===true)names.push(this.base()+'/receipts/'+row.receipt.id);
         const records=await this.api(':batchGet',{documents:names,transaction});
         const docs=new Map(records.filter(r=>r.found).map(r=>[r.found.name,decodeFields(r.found.fields)]));
-        const previous=docs.get(names[0]);if(previous){await this.api(':rollback',{transaction});return {state:'saved',data:previous.row};}
+        const previous=docs.get(names[0]);if(previous){await this.api(':rollback',{transaction});if((previous.row.receipt.collectionId||'main')!==collectionId)throw new ApiError(409,'Save request belongs to a different register');return {state:'saved',data:this.exposeRow(previous.row,collectionId)};}
+        if(collection.status!=='open')throw new ApiError(409,'This collection is closed. Ask the administrator to reopen it.');
         const saved=JSON.parse(JSON.stringify(row));const r=saved.receipt;const fy=financialYear(r.epochDay);const now=Date.now();let counter=null;
         if(body.edit===true){
           const oldRow=docs.get(names[2]);if(!oldRow)throw new ApiError(404,'Receipt not found');const old=oldRow.receipt;
+          if((old.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
           if(old.cloudRevision!==r.cloudRevision)throw new ApiError(409,'Receipt changed on another device. Refresh and reopen it.');
           if(old.status!=='ACTIVE'||old.fy!==fy)throw new ApiError(409,'This receipt cannot be changed');
           Object.assign(r,{id:old.id,fy:old.fy,seq:old.seq,receiptNo:old.receiptNo,createdAt:old.createdAt,cloudRevision:old.cloudRevision+1,editedAt:now,history:[...old.history,{at:now,epochDay:old.epochDay,donorName:old.donorName,phone:old.phone||'',address:old.address,amountPaise:old.amountPaise,payMode:old.payMode,refNo:old.refNo,note:old.note,custom:old.custom,items:oldRow.items.map(i=>({name:i.nameHi,amountPaise:i.amountPaise}))}]});
+          Object.assign(r,{mandirCode:old.mandirCode||collection.mandirCode||'SR',mandirSequence:old.mandirSequence||old.seq,mandirReceiptNo:old.mandirReceiptNo||old.receiptNo,mandirNumberKey:old.mandirNumberKey||((old.mandirCode||'SR')+'/'+fy+'/'+String(old.mandirSequence||old.seq).padStart(12,'0'))});
         }else{
           counter=docs.get(names[1])||{prefix:'SR',lastId:0,sequences:{},floorFy:fy,floor:1};
+          let baseline=this.rows("SELECT value FROM configuration WHERE name='legacy-numbering-baseline'")[0];
+          if(!baseline){const value=JSON.stringify(counter.sequences);this.sql.exec("INSERT OR IGNORE INTO configuration VALUES ('legacy-numbering-baseline',?)",value);baseline={value};}
+          const code=collection.mandirCode||'SR',start=code+'/'+fy+'/';
+          const latest=await this.api(':runQuery',{transaction,structuredQuery:{from:[{collectionId:'receipts'}],where:{compositeFilter:{op:'AND',filters:[{fieldFilter:{field:{fieldPath:'receipt.mandirNumberKey'},op:'GREATER_THAN_OR_EQUAL',value:{stringValue:start}}},{fieldFilter:{field:{fieldPath:'receipt.mandirNumberKey'},op:'LESS_THAN',value:{stringValue:start+'\uf8ff'}}}]}},orderBy:[{field:{fieldPath:'receipt.mandirNumberKey'},direction:'DESCENDING'}],limit:1}});
+          const last=latest.find(result=>result.document);
+          const lastSequence=last?decodeFields(last.document.fields).receipt.mandirSequence:0;
+          const mandirSequence=Math.max(lastSequence||0,code==='SR'?(JSON.parse(baseline.value)[fy]||0):0)+1;
           const seq=(counter.sequences[fy]||0)+1;
           Object.assign(r,{id:counter.lastId+1,fy,seq,receiptNo:[counter.prefix,fy,String(seq).padStart(4,'0')].join('/'),status:'ACTIVE',cancelReason:'',sendState:'NOT_SENT',sentAt:null,cloudRevision:1,createdAt:now,history:[],editedAt:null});
+          Object.assign(r,{mandirCode:code,mandirSequence,mandirReceiptNo:code+'/'+fy+'/'+String(mandirSequence).padStart(4,'0'),mandirNumberKey:start+String(mandirSequence).padStart(12,'0')});
           counter={...counter,lastId:r.id,sequences:{...counter.sequences,[fy]:seq}};
         }
+        Object.assign(r,{collectionId,collectionName:collection.name,mandirName:collection.mandirName,collectionArea:collection.area});
         const writes=[{update:{name:this.base()+'/receipts/'+r.id,fields:encodeFields({...saved,lastOperationId:body.requestId})},updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]},{update:{name:names[0],fields:encodeFields({row:saved,receiptId:r.id,revision:r.cloudRevision,kind:body.edit===true?'edit':'create'})}}];
         if(counter)writes.push({update:{name:names[1],fields:encodeFields(counter)}});
-        await this.api(':commit',{transaction,writes});return {state:'saved',data:saved};
+        await this.api(':commit',{transaction,writes});return {state:'saved',data:this.exposeRow(saved,collectionId)};
       }catch(e){await this.api(':rollback',{transaction}).catch(()=>{}); if(e.message==='Transaction conflict'&&attempt<4)continue;throw e;}
     }
     throw new ApiError(503,'Please retry this save');
@@ -238,18 +331,26 @@ export default {
         }else{
           const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');
           const identity=await gateway.authorize(token,ip,request.method==='POST');
+          const scoped=url.pathname.match(/^\/collections\/([a-zA-Z0-9-]{1,80})(\/(?:config|receipts)(?:\/[^/]+)?)$/);
+          const collectionId=scoped?scoped[1]:'main',path=scoped?scoped[2]:url.pathname;
+          if(scoped)await gateway.collection(collectionId);
           if(url.pathname==='/me'&&request.method==='GET')response=reply(identity);
           else if(url.pathname==='/logout'&&request.method==='POST')response=reply(await gateway.signOut(token));
           else if(url.pathname==='/staff'&&['GET','POST'].includes(request.method)){
             if(identity.role!=='admin')throw new ApiError(403,'Administrator access required');
-            response=reply(request.method==='GET'?await gateway.staffAccounts():await gateway.updateStaff(await jsonBody(request)));
+            response=reply(request.method==='GET'?await gateway.staffAccounts():await gateway.updateStaff(await jsonBody(request),identity));
+          }
+          else if(url.pathname==='/collections'&&request.method==='GET')response=reply(await gateway.collections());
+          else if(url.pathname==='/collections'&&request.method==='POST'){
+            if(identity.role!=='admin')throw new ApiError(403,'Only the administrator can configure collection registers');
+            response=reply(await gateway.updateCollection(await jsonBody(request)));
           }
           else if(url.pathname==='/status'&&request.method==='GET'){await gateway.api('/register/numbering').catch(e=>{throw e;});response=reply({ready:true});}
-          else if(/^\/config\/(settings|heads|fields)$/.test(url.pathname)&&request.method==='GET')response=reply(await gateway.config(url.pathname.split('/')[2]));
-          else if(url.pathname==='/config'&&request.method==='POST')response=reply(await gateway.saveConfig(await jsonBody(request)));
-          else if(url.pathname==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since')));
-          else if(/^\/receipts\/\d+$/.test(url.pathname)&&request.method==='GET')response=reply(await gateway.receipt(url.pathname.split('/')[2]));
-          else if(url.pathname==='/receipts'&&request.method==='POST')response=reply(await gateway.save(await jsonBody(request)));
+          else if(/^\/config\/(settings|heads|fields)$/.test(path)&&request.method==='GET')response=reply(await gateway.config(path.split('/')[2],collectionId));
+          else if(path==='/config'&&request.method==='POST')response=reply(await gateway.saveConfig(await jsonBody(request),collectionId));
+          else if(path==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since'),collectionId));
+          else if(/^\/receipts\/\d+$/.test(path)&&request.method==='GET')response=reply(await gateway.receipt(path.split('/')[2],collectionId));
+          else if(path==='/receipts'&&request.method==='POST')response=reply(await gateway.save(await jsonBody(request),collectionId));
           else throw new ApiError(404,'Not found');
         }
       }

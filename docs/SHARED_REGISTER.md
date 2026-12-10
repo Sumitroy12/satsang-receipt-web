@@ -62,4 +62,54 @@ not enabled; staff can export the application backup from its existing UI.
 
 English is the default for old unversioned settings and new installs. An explicit later Hindi/Bengali choice is retained. Shared `templePhotoDataUrl` stores a compressed uploaded photo. The bounded, rate-limited public `/branding` endpoint returns only that photo for sign-in; it excludes all other settings. Home and receipts share the image, falling back to the licensed Deoghar photo. Its attribution is in `public/assets/CREDITS.md`, the UI and generated PDFs.
 
-Optional Hindi and Bengali translation packs are downloaded independently to each browser. Both use pinned Apache-2.0 Udgam Labs Paar models (~29 MB model files each, plus the shared runtime), cached by Transformers.js. Downloads never consume the application's Firestore quota. Previously enabled packs reopen from browser cache when needed. If translation fails or no pack was requested, English remains visible. Names and reference numbers are never machine-translated.
+Hindi and Bengali translation packs download automatically, one at a time, after approved sign-in. Manual download/retry remains available in Settings. Packs are cached independently in each browser. Both use pinned Apache-2.0 Udgam Labs Paar models (~29 MB model files each, plus the shared runtime), cached by Transformers.js. Downloads never consume the application's Firestore quota. Previously enabled packs reopen from browser cache when needed. If translation fails or no pack was requested, English remains visible. Names and reference numbers are never machine-translated.
+
+## Collection dashboard and central mandir codes
+
+The owner can appoint an active staff member as an administrator from Staff access.
+Delegated administrators can approve, decline and disable ordinary staff, and manage
+collection registers. Only the owner can grant/remove admin roles or manage another
+administrator's access. Roles are checked on every API request, so removing an admin
+role takes effect for existing sessions immediately. The owner account is outside
+the staff list and cannot be disabled through that endpoint.
+
+After sign-in every approved staff member sees the collection dashboard. The
+administrator creates/manages registers with a mandir name, its existing central
+code (for example SVNCP or SCPNE), collection title and optional area. Any approved
+staff member can open any register. The selection lasts for that workspace;
+receipts do not ask for the mandir again. All registers returns to the dashboard.
+
+The Durable Object stores the catalog and scopes settings, donation heads and
+custom fields by register ID. The original root configuration and old receipts
+remain in the `main` / SR legacy register. Nothing is automatically reassigned.
+Only the administrator can create, rename, close or reopen collection registers;
+central codes cannot change after creation. Multiple registers of the same mandir
+code share its financial-year receipt series, but their receipt lists stay separate.
+Closing a register retains history and blocks receipt writes, including edits.
+A retry of an operation already committed before closure still returns its receipt.
+
+Every gateway receipt/config request carries an explicit register path. The
+backend checks existence, receipt ownership and open state. Register IDs on saved
+receipts cannot be moved by editing. Receipt-list caches, pending saves and settings
+writes bind to their originating register, including across register switches.
+CSV exports include mandir, code, register and area. Backups identify their register.
+
+### Atomic numbering without a rules migration
+
+Firestore continues to use the existing root receipts, immutable operations and
+atomic global commit counter. That internal ID/counter is not the mandir's displayed
+receipt series. Each stored receipt additionally carries `mandirCode`,
+`mandirSequence`, `mandirReceiptNo` and an indexed `mandirNumberKey` composed from
+code/financial-year/padded sequence. A bounded single-field range query within the
+same Firestore transaction reads the latest number for that code/year. The existing
+global counter write serializes concurrent creates, so distinct mandir series are
+allocated atomically. No multi-field composite index is required. The API projects
+the mandir-specific number/sequence into `receiptNo`/`seq` for UI/PDF/exports.
+Edits restore the original internal identity and mandir numbering from Firestore.
+
+A durable baseline captures the old SR financial-year counters before the first
+post-upgrade save. Legacy receipts without the new fields remain readable and the
+SR series continues without reusing old numbers. Dedicated emulator tests cover
+legacy rows, two central codes, multiple registers sharing a code, rejected
+cross-register edits/retries, scoped settings, closure/reopening and admin-only
+catalog mutations. Both production query shapes were verified read-only.

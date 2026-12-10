@@ -98,7 +98,7 @@ export default function SettingsHome() {
     const csv = receiptsToCsv(receipts, lang);
     downloadFile(
       new Blob([csv], { type: "text/csv" }),
-      `all-receipts-${new Date().toISOString().slice(0, 10)}.csv`,
+      `${settings.mandirCode}-receipts-${new Date().toISOString().slice(0, 10)}.csv`,
     );
   }
 

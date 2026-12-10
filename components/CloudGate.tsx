@@ -5,7 +5,13 @@ import Brand from "./ui/Brand";
 import Icon from "./ui/Icon";
 import StaffAccess from "./StaffAccess";
 import TemplePhoto from "./ui/TemplePhoto";
-import { gatewayRequest } from "../lib/data/gateway";
+import {
+  CollectionRegister,
+  gatewayRequest,
+  selectCollection,
+} from "../lib/data/gateway";
+import CollectionDashboard from "./CollectionDashboard";
+import { autoDownloadTranslationModels } from "../lib/pdf/translate";
 import {
   cloudEnabled,
   cloudRequest,
@@ -17,7 +23,12 @@ import {
   watchCloudSession,
 } from "../lib/data/cloud";
 
-type Identity = { role: "admin" | "staff"; name: string; email: string };
+type Identity = {
+  role: "admin" | "staff";
+  isOwner?: boolean;
+  name: string;
+  email: string;
+};
 export default function CloudGate({ children }: { children: React.ReactNode }) {
   const [signedIn, setSignedIn] = useState(false);
   const [register, setRegister] = useState(false);
@@ -39,12 +50,17 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
   >([]);
   const [version, setVersion] = useState(0);
   const [templePhoto, setTemplePhoto] = useState("");
+  const [activeRegister, setActiveRegister] =
+    useState<CollectionRegister | null>(null);
   useEffect(() => {
     if (!signedIn) document.documentElement.lang = "en";
     gatewayRequest<{ templePhotoDataUrl?: string }>("/branding")
       .then((data) => setTemplePhoto(data.templePhotoDataUrl || ""))
       .catch(() => {});
   }, [signedIn]);
+  useEffect(() => {
+    if (identity) void autoDownloadTranslationModels();
+  }, [identity]);
   async function refreshPending() {
     setPending(await pendingCloudSaves());
   }
@@ -52,6 +68,8 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
     if (!cloudEnabled) return;
     const update = () => {
       setSignedIn(hasCloudSession());
+      selectCollection(null);
+      setActiveRegister(null);
       setConnected(null);
       setIdentity(null);
       setError("");
@@ -65,11 +83,20 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
     Promise.all([
       cloudRequest<{ driveConnected: boolean }>("/status"),
       gatewayRequest<Identity>("/me"),
+      gatewayRequest<CollectionRegister[]>("/collections"),
     ])
-      .then(([status, me]) => {
+      .then(([status, me, registers]) => {
         if (active) {
           setConnected(status.driveConnected);
           setIdentity(me);
+          setActiveRegister((previous) => {
+            if (!previous) return null;
+            const current = registers.find(
+              (register) => register.id === previous.id,
+            );
+            if (current) selectCollection(current);
+            return current || null;
+          });
         }
       })
       .catch((e) => {
@@ -152,6 +179,11 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
   if (!signedIn)
     return (
       <main className="auth-page">
+        {process.env.NEXT_PUBLIC_LOCAL_REVIEW === "true" && (
+          <div className="local-preview-banner">
+            Local preview · test data only
+          </div>
+        )}
         <header className="auth-header">
           <Brand />
           <span>Satsang Sri Mandir</span>
@@ -339,14 +371,32 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
     );
   return (
     <>
+      {process.env.NEXT_PUBLIC_LOCAL_REVIEW === "true" && (
+        <div className="local-preview-banner" role="status">
+          Local preview · test data only · live receipts are not affected
+        </div>
+      )}
       <header className="cloud-toolbar">
         <div className="cloud-toolbar-inner">
           <span className="connection-state">
             <span className="connection-dot" />
-            Shared register{" "}
+            {activeRegister
+              ? `${activeRegister.mandirCode} · ${activeRegister.name}`
+              : "Collection dashboard"}{" "}
             <span className="toolbar-identity">· {identity?.name}</span>
           </span>
           <div className="toolbar-actions">
+            {activeRegister && (
+              <button
+                className="text-btn"
+                onClick={() => {
+                  selectCollection(null);
+                  setActiveRegister(null);
+                }}
+              >
+                All registers
+              </button>
+            )}
             {identity?.role === "admin" && (
               <button
                 className="text-btn"
@@ -372,7 +422,9 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      {showStaff && identity?.role === "admin" && <StaffAccess />}
+      {showStaff && identity?.role === "admin" && (
+        <StaffAccess isOwner={Boolean(identity.isOwner)} />
+      )}
       {pending.length > 0 && (
         <section className="pending-panel" aria-label="Pending saves">
           <h2>
@@ -386,7 +438,8 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
               disabled={busy}
               onClick={() => retry(p.requestId)}
             >
-              Retry: {p.row.receipt.donorName}
+              Retry ({p.row.receipt.mandirCode || "SR"}):{" "}
+              {p.row.receipt.donorName}
             </button>
           ))}
         </section>
@@ -396,7 +449,30 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
           {error}
         </p>
       )}
-      <div key={version}>{children}</div>
+      {activeRegister ? (
+        <>
+          <div className="active-register-bar">
+            <span>
+              {activeRegister.mandirName}
+              {activeRegister.area ? ` · ${activeRegister.area}` : ""}
+            </span>
+            {activeRegister.status === "closed" && (
+              <strong>Closed · view only</strong>
+            )}
+          </div>
+          <div key={`${activeRegister.id}:${version}`}>{children}</div>
+        </>
+      ) : (
+        <CollectionDashboard
+          key={version}
+          isAdmin={identity?.role === "admin"}
+          onOpen={(register) => {
+            selectCollection(register);
+            setActiveRegister(register);
+            setError("");
+          }}
+        />
+      )}
     </>
   );
 }

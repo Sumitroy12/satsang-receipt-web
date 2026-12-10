@@ -42,7 +42,7 @@ export default function ReportScreen() {
     const blob = new Blob([csv], { type: "text/csv" });
     downloadFile(
       blob,
-      `receipts-${toDateInput(from)}-to-${toDateInput(to)}.csv`,
+      `${settings.mandirCode}-receipts-${toDateInput(from)}-to-${toDateInput(to)}.csv`,
     );
     setMessage(Str.exported);
   }

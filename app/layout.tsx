@@ -7,12 +7,12 @@ export const metadata: Metadata = {
   description: "The shared donation receipt register for Satsang Sri Mandir.",
   manifest: "manifest.json",
   icons: {
-    icon: ["icons/icon-192.png", "icons/icon-512.png"],
-    apple: "icons/apple-touch-icon.png",
+    icon: ["icons/icon-192.png?v=3", "icons/icon-512.png?v=3"],
+    apple: "icons/apple-touch-icon.png?v=3",
   },
   appleWebApp: {
     capable: true,
-    title: "Satsang Sri Mandir",
+    title: "Satsang Receipts",
     statusBarStyle: "black-translucent",
   },
 };
@@ -23,7 +23,11 @@ export const viewport: Viewport = {
   themeColor: "#861622",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en" className={FONT_VARIABLES}>
       <body>{children}</body>

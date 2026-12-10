@@ -96,6 +96,14 @@ export async function buildReceiptPdf({
   heads,
   counterfoil,
 }: BuildPdfOptions): Promise<BuiltReceipt> {
+  if (
+    data.receipt.mandirName &&
+    data.receipt.mandirName !== settings.mandirName.en
+  )
+    settings = {
+      ...settings,
+      mandirName: new Text3("", "", data.receipt.mandirName),
+    };
   await loadReceiptFonts();
   const lang = data.receipt.lang;
   const [portrait, signature, translations] = await Promise.all([

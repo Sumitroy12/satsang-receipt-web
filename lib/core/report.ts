@@ -18,11 +18,19 @@ const HEADER = [
   new Text3("टिप्पणी", "মন্তব্য", "Note"),
   new Text3("पता", "ঠিকানা", "Address"),
   new Text3("संशोधित", "সংশোধিত", "Revised on"),
+  new Text3("मंदिर कोड", "মন্দির কোড", "Mandir code"),
+  new Text3("मंदिर", "মন্দির", "Sri Mandir"),
+  new Text3("संग्रह रजिस्टर", "সংগ্রহ রেজিস্টার", "Collection register"),
+  new Text3("क्षेत्र", "এলাকা", "Area"),
 ];
 
-const STATUS_TEXT = { ACTIVE: new Text3("चालू", "চালু", "Active"), CANCELLED: new Text3("रद्द", "বাতিল", "Cancelled") };
+const STATUS_TEXT = {
+  ACTIVE: new Text3("चालू", "চালু", "Active"),
+  CANCELLED: new Text3("रद्द", "বাতিল", "Cancelled"),
+};
 
 function csvField(value: string): string {
+  if (/^[\s]*[=+@-]/.test(value)) value = "'" + value;
   if (/[",\r\n]/.test(value)) return '"' + value.replace(/"/g, '""') + '"';
   return value;
 }
@@ -32,12 +40,20 @@ function isoDate(epochDay: number): string {
 }
 
 /** One row per head line, cancelled receipts included with their status. BOM so Excel reads Hindi/Bengali. */
-export function receiptsToCsv(list: ReceiptWithItems[], lang: LangCode): string {
+export function receiptsToCsv(
+  list: ReceiptWithItems[],
+  lang: LangCode,
+): string {
   const header = HEADER.map((t) => t.get(lang));
   const rows: string[][] = [];
   for (const data of list) {
     const r = data.receipt;
-    const extra = r.custom.map((c) => `${new Text3(c.label.hi, c.label.bn, c.label.en).get(lang)}: ${c.value}`).join("; ");
+    const extra = r.custom
+      .map(
+        (c) =>
+          `${new Text3(c.label.hi, c.label.bn, c.label.en).get(lang)}: ${c.value}`,
+      )
+      .join("; ");
     for (const it of data.items) {
       rows.push([
         r.receiptNo,
@@ -54,6 +70,10 @@ export function receiptsToCsv(list: ReceiptWithItems[], lang: LangCode): string 
         r.note,
         r.address,
         r.editedAt ? new Date(r.editedAt).toISOString().slice(0, 10) : "",
+        r.mandirCode || "SR",
+        r.mandirName || "",
+        r.collectionName || "",
+        r.collectionArea || "",
       ]);
     }
   }
@@ -69,10 +89,16 @@ export interface ReportSummary {
 }
 
 /** Totals for a date range. Cancelled receipts are never counted. */
-export function summarize(list: ReceiptWithItems[], lang: LangCode): ReportSummary {
+export function summarize(
+  list: ReceiptWithItems[],
+  lang: LangCode,
+): ReportSummary {
   const active = list.filter((d) => d.receipt.status === "ACTIVE");
   const byHead: Record<string, number> = {};
-  for (const d of active) for (const it of d.items) byHead[headName(it).get(lang)] = (byHead[headName(it).get(lang)] ?? 0) + it.amountPaise;
+  for (const d of active)
+    for (const it of d.items)
+      byHead[headName(it).get(lang)] =
+        (byHead[headName(it).get(lang)] ?? 0) + it.amountPaise;
   const byMode: Record<string, number> = {};
   for (const d of active) {
     const key = payModeLabel[d.receipt.payMode].get(lang);
@@ -86,9 +112,16 @@ export function summarize(list: ReceiptWithItems[], lang: LangCode): ReportSumma
   };
 }
 
-export function inRange(all: ReceiptWithItems[], fromEpochDay: number, toEpochDay: number): ReceiptWithItems[] {
+export function inRange(
+  all: ReceiptWithItems[],
+  fromEpochDay: number,
+  toEpochDay: number,
+): ReceiptWithItems[] {
   return all
-    .filter((d) => d.receipt.epochDay >= fromEpochDay && d.receipt.epochDay <= toEpochDay)
+    .filter(
+      (d) =>
+        d.receipt.epochDay >= fromEpochDay && d.receipt.epochDay <= toEpochDay,
+    )
     .sort((a, b) => a.receipt.id - b.receipt.id);
 }
 

@@ -19,6 +19,8 @@ const pipelines = new Map<TranslationLanguage, Promise<TranslatePipeline>>();
 const ready = new Set<TranslationLanguage>();
 const listeners = new Map<TranslationLanguage, Set<ProgressListener>>();
 const cache = new Map<TranslationLanguage, Map<string, string>>();
+const progress = new Map<TranslationLanguage, number>();
+let automaticDownload: Promise<void> | undefined;
 const preferenceKey = (lang: TranslationLanguage) =>
   `satsang-translation-${lang}`;
 export function onTranslationProgress(
@@ -33,6 +35,7 @@ export function onTranslationProgress(
   };
 }
 function emit(lang: TranslationLanguage, fraction: number) {
+  progress.set(lang, fraction);
   listeners.get(lang)?.forEach((fn) => fn(Math.max(0, Math.min(1, fraction))));
 }
 interface ProgressEvent {
@@ -75,9 +78,11 @@ async function getPipeline(
       }) as TranslatePipeline;
     })();
     pipelines.set(lang, promise);
+    emit(lang, 0);
     promise.catch(() => {
       pipelines.delete(lang);
       ready.delete(lang);
+      emit(lang, 0);
     });
   }
   return promise;
@@ -102,6 +107,20 @@ export function isTranslationModelReady(
   lang: TranslationLanguage = "hi",
 ): boolean {
   return ready.has(lang);
+}
+export function translationDownloadState(lang: TranslationLanguage) {
+  return {
+    ready: ready.has(lang),
+    downloading: pipelines.has(lang) && !ready.has(lang),
+    progress: progress.get(lang) || 0,
+  };
+}
+export function autoDownloadTranslationModels(): Promise<void> {
+  automaticDownload ??= (async () => {
+    for (const lang of ["hi", "bn"] as const)
+      await downloadTranslationModel(lang);
+  })();
+  return automaticDownload;
 }
 function enabled(lang: TranslationLanguage): boolean {
   if (pipelines.has(lang)) return true;

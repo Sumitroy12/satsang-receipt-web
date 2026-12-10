@@ -5,14 +5,38 @@ import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
 import SimpleHeader from "../ui/SimpleHeader";
 import TemplePhotoSettings from "../TemplePhotoSettings";
+import { currentCollection } from "../../lib/data/gateway";
 
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+async function signatureImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(
+      1,
+      800 / image.naturalWidth,
+      300 / image.naturalHeight,
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Image processing is unavailable.");
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL("image/png");
+    if (png.length <= 60000) return png;
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const quality of [0.8, 0.6, 0.4]) {
+      const jpeg = canvas.toDataURL("image/jpeg", quality);
+      if (jpeg.length <= 60000) return jpeg;
+    }
+    throw new Error("Choose a smaller signature image.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export default function DesignScreen({
@@ -22,11 +46,28 @@ export default function DesignScreen({
 }) {
   const { settings, updateSettings, tab, back, canGoBack } = useStore();
   const [editLang, setEditLang] = useState<LangCode>("en");
+  const [signatureBusy, setSignatureBusy] = useState(false);
+  const [signatureError, setSignatureError] = useState("");
   const lang = settings.uiLang;
 
   async function onSignature(file: File) {
-    const dataUrl = await readAsDataUrl(file);
-    await updateSettings((s) => ({ ...s, signatureDataUrl: dataUrl }));
+    setSignatureError("");
+    if (
+      !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      setSignatureError("Choose a PNG, JPG or WebP image smaller than 5 MB.");
+      return;
+    }
+    setSignatureBusy(true);
+    try {
+      const dataUrl = await signatureImage(file);
+      await updateSettings((s) => ({ ...s, signatureDataUrl: dataUrl }));
+    } catch {
+      setSignatureError("Unable to save the signature. Please try again.");
+    } finally {
+      setSignatureBusy(false);
+    }
   }
 
   return (
@@ -59,6 +100,7 @@ export default function DesignScreen({
           <label htmlFor="design-field-1">{Str.mandirName.get(lang)}</label>
           <input
             id="design-field-1"
+            readOnly={Boolean(currentCollection()) && editLang === "en"}
             value={settings.mandirName.exact(editLang)}
             onChange={(e) =>
               updateSettings((s) => ({
@@ -68,6 +110,12 @@ export default function DesignScreen({
             }
           />
         </div>
+        {editLang === "en" && currentCollection() && (
+          <p className="hint">
+            The mandir name, central code and area are configured by the
+            administrator on the collection dashboard.
+          </p>
+        )}
         <div className="field">
           <label htmlFor="design-field-2">{Str.greeting.get(lang)}</label>
           <input
@@ -124,16 +172,36 @@ export default function DesignScreen({
           />
         </div>
 
-        <div className="field">
+        <div className="field signature-upload">
           <label htmlFor="design-field-7">{Str.signature.get(lang)}</label>
+          {settings.signatureDataUrl && (
+            <div className="signature-preview">
+              <img
+                src={settings.signatureDataUrl}
+                alt="Current receipt signature"
+              />
+            </div>
+          )}
           <input
             id="design-field-7"
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={signatureBusy}
+            aria-describedby="signature-upload-hint"
             onChange={(e) =>
               e.target.files?.[0] && onSignature(e.target.files[0])
             }
           />
+          <span className="hint" id="signature-upload-hint">
+            {signatureBusy
+              ? "Saving signature…"
+              : "PNG, JPG or WebP · up to 5 MB. Use a clear signature on a plain background."}
+          </span>
+          {signatureError && (
+            <p className="inline-alert" role="alert">
+              {signatureError}
+            </p>
+          )}
         </div>
 
         <Toggle

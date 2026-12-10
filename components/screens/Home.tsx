@@ -4,6 +4,7 @@ import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
 import Icon from "../ui/Icon";
 import TemplePhoto from "../ui/TemplePhoto";
+import { currentCollection } from "../../lib/data/gateway";
 
 function todayEpochDay(): number {
   const d = new Date();
@@ -79,7 +80,11 @@ export default function Home() {
                 <Icon name="receipt" size={35} />
                 <h3>{Str.firstReceipt.get(lang)}</h3>
                 <p>{Str.emptyReceiptHint.get(lang)}</p>
-                <button className="btn btn-secondary" onClick={startNew}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={startNew}
+                  disabled={currentCollection()?.status === "closed"}
+                >
                   <Icon name="plus" size={17} />
                   {Str.newReceipt.get(lang)}
                 </button>
@@ -121,7 +126,11 @@ export default function Home() {
                 {todays.length} {Str.receipts.get(lang)} · {Str.today.get(lang)}
               </span>
             </div>
-            <button className="btn btn-primary" onClick={startNew}>
+            <button
+              className="btn btn-primary"
+              onClick={startNew}
+              disabled={currentCollection()?.status === "closed"}
+            >
               <Icon name="plus" size={18} />
               {Str.newReceipt.get(lang)}
             </button>

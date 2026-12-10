@@ -25,6 +25,13 @@ const STUB_RIGHT = 421;
 const MAIN_LEFT = 475;
 const MAIN_RIGHT = 1704;
 const MAX_OPTIONS = 12;
+const PHOTO_BOX = {
+  left: MAIN_LEFT - 9,
+  top: 26,
+  right: MAIN_LEFT + 327,
+  bottom: 303,
+};
+const HEADER_GAP = 28;
 
 const Labels = {
   thakur: new Text3(
@@ -44,6 +51,7 @@ const Labels = {
   receivedShort: new Text3("प्राप्त", "প্রদানকারী", "Received from"),
   phone: new Text3("मोबाइल", "মোবাইল", "Mobile"),
   address: new Text3("पता", "ঠিকানা", "Address"),
+  collection: new Text3("संग्रह", "সংগ্রহ", "Collection"),
   purpose: new Text3(
     "दान का उद्देश्य",
     "দানের উদ্দেশ্য",
@@ -222,14 +230,14 @@ export function drawReceipt(
   // ---- right: header ----
   const portrait = s.showPhoto ? input.portrait : null;
   if (portrait && input.portraitSize) {
-    pen.picture(portrait, input.portraitSize.w, input.portraitSize.h, {
-      left: MAIN_LEFT - 9,
-      top: 26,
-      right: MAIN_LEFT + 327,
-      bottom: 303,
-    });
+    pen.picture(
+      portrait,
+      input.portraitSize.w,
+      input.portraitSize.h,
+      PHOTO_BOX,
+    );
   }
-  const headLeft = portrait ? MAIN_LEFT + 300 : MAIN_LEFT;
+  const headLeft = portrait ? PHOTO_BOX.right + HEADER_GAP : MAIN_LEFT;
   const headMid = (headLeft + MAIN_RIGHT) / 2;
   y = 28;
   y =
@@ -250,7 +258,7 @@ export function drawReceipt(
   }
 
   // Title plate with a line on each side
-  y = Math.max(y + 14, portrait ? 288 : y + 14);
+  y = Math.max(y + 14, portrait ? PHOTO_BOX.bottom + HEADER_GAP : y + 14);
   const title = Labels.title.exact(lang);
   const titleWidth = pen.measureText(title, 42, true);
   const half = titleWidth / 2 + 34;
@@ -301,6 +309,21 @@ export function drawReceipt(
     30,
   );
   y = Math.max(numberEnd, phoneEnd, dateEnd);
+  const collectionLabel = [
+    r.collectionName || s.collectionName,
+    r.collectionArea ?? s.collectionArea,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (collectionLabel)
+    y = pen.field(
+      Labels.collection.exact(lang),
+      collectionLabel,
+      left,
+      right,
+      y,
+      25,
+    );
   y = pen.field(
     Labels.received.exact(lang),
     r.donorName,

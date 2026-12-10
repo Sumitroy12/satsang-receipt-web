@@ -95,6 +95,11 @@ export interface HistoryEntry {
 }
 
 export interface Receipt {
+  collectionId?: string;
+  collectionName?: string;
+  collectionArea?: string;
+  mandirName?: string;
+  mandirCode?: string;
   cloudRevision?: number;
   id: number;
   fy: string;
@@ -126,6 +131,10 @@ export interface ReceiptWithItems {
 
 /** Everything the mandir can customise that is not a list. Mirrors data/Settings.kt. */
 export interface Settings {
+  collectionId: string;
+  collectionArea: string;
+  collectionName: string;
+  mandirCode: string;
   setupDone: boolean;
   mandirName: Text3;
   greeting: Text3;
@@ -156,6 +165,10 @@ export interface Settings {
 
 export function defaultSettings(): Settings {
   return {
+    collectionId: "",
+    collectionArea: "",
+    collectionName: "Arghya collection",
+    mandirCode: "SR",
     setupDone: false,
     mandirName: new Text3(
       "सत्संग श्री मंदिर",
@@ -190,6 +203,7 @@ export function defaultSettings(): Settings {
 
 /** A receipt that is checked but not yet saved (no final number). Mirrors ui/Draft.kt's NewReceipt. */
 export interface NewReceiptInput {
+  collectionId?: string;
   requestId?: string;
   baseRevision?: number;
   date: Date;

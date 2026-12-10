@@ -8,8 +8,9 @@ interface Staff {
   email: string;
   status: "pending" | "active" | "rejected" | "disabled";
   created: number;
+  role: "admin" | "staff";
 }
-export default function StaffAccess() {
+export default function StaffAccess({ isOwner }: { isOwner: boolean }) {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -20,13 +21,23 @@ export default function StaffAccess() {
       .catch((e) => setError(e.message))
       .finally(() => setLoaded(true));
   }, []);
-  async function update(person: Staff, status: Staff["status"]) {
+  async function update(
+    person: Staff,
+    status: Staff["status"],
+    role?: Staff["role"],
+  ) {
     setBusy(person.id);
     setError("");
     try {
-      await gatewayRequest("/staff", { id: person.id, status });
+      await gatewayRequest("/staff", {
+        id: person.id,
+        status,
+        ...(role ? { role } : {}),
+      });
       setStaff((s) =>
-        s.map((p) => (p.id === person.id ? { ...p, status } : p)),
+        s.map((p) =>
+          p.id === person.id ? { ...p, status, role: role || p.role } : p,
+        ),
       );
     } catch (e) {
       setError(
@@ -42,6 +53,9 @@ export default function StaffAccess() {
       <p>
         Approve people you recognise. Approved staff can view and manage the
         mandir’s receipts and settings.
+        {isOwner
+          ? " You can also appoint administrators to approve staff requests and manage collection registers."
+          : " Administrators can approve staff requests and manage collection registers."}
       </p>
       {error && (
         <div className="inline-alert" role="alert">
@@ -66,10 +80,11 @@ export default function StaffAccess() {
             <p>{p.email}</p>
             <span className="staff-status">
               {p.status === "pending" ? "Waiting for approval" : p.status}
+              {p.role === "admin" && " · Administrator"}
             </span>
           </div>
           <div className="btn-row">
-            {p.status !== "active" && (
+            {p.status !== "active" && (isOwner || p.role !== "admin") && (
               <button
                 className="btn btn-primary"
                 disabled={busy !== null}
@@ -87,7 +102,22 @@ export default function StaffAccess() {
                 Decline
               </button>
             )}
-            {p.status === "active" && (
+            {p.status === "active" && isOwner && (
+              <button
+                className="btn btn-secondary"
+                disabled={busy !== null}
+                onClick={() =>
+                  update(p, "active", p.role === "admin" ? "staff" : "admin")
+                }
+              >
+                {busy === p.id
+                  ? "Updating…"
+                  : p.role === "admin"
+                    ? "Remove admin role"
+                    : "Make admin"}
+              </button>
+            )}
+            {p.status === "active" && (isOwner || p.role !== "admin") && (
               <button
                 className="btn btn-danger"
                 disabled={busy !== null}
