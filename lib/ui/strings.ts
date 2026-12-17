@@ -6,6 +6,11 @@ import { Text3 } from "../core/lang";
 const t = (hi: string, bn: string, en: string) => new Text3(hi, bn, en);
 
 export const Str = {
+  noPaymentFields: new Text3(
+    "भुगतान के विवरण रसीद में नहीं हैं",
+    "পেমেন্টের বিবরণ রসিদে নেই",
+    "Payment details are not on this receipt",
+  ),
   attachReceiptHint: new Text3(
     "PDF डाउनलोड हो गई। WhatsApp में 📎 से उसे भेजें।",
     "PDF ডাউনলোড হয়েছে। WhatsApp-এ 📎 দিয়ে পাঠান।",

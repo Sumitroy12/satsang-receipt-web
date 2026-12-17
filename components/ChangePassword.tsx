@@ -9,6 +9,7 @@ export default function ChangePassword() {
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: "", ok: false });
+  const [shown, setShown] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -28,11 +29,17 @@ export default function ChangePassword() {
     }
   }
 
+  /** Password box with a show/hide button. Browsers may fill saved passwords, so the current one starts empty. */
   const input = (id: string, label: string, value: string, set: (v: string) => void, autoComplete: string) => (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="password" required minLength={id === "pw-current" ? undefined : 4} maxLength={128}
-        autoComplete={autoComplete} value={value} onChange={(e) => set(e.target.value)} />
+      <div className="password-control">
+        <input id={id} type={shown ? "text" : "password"} required minLength={id === "pw-current" ? undefined : 4}
+          maxLength={128} autoComplete={autoComplete} value={value} onChange={(e) => set(e.target.value)} />
+        <button type="button" className="password-toggle" aria-pressed={shown} onClick={() => setShown((v) => !v)}>
+          {shown ? "Hide" : "Show"}
+        </button>
+      </div>
     </div>
   );
 

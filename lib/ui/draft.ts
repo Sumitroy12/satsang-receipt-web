@@ -105,14 +105,12 @@ export function validateDraft(draft: Draft, heads: Head[], fields: FieldDef[]): 
   const custom: CustomValue[] = [];
   for (const field of fields.filter((f) => f.active)) {
     const value = (draft.extras[field.id] ?? "").trim();
-    if (!value) {
-      if (field.required) {
-        const label = fieldLabel(field);
-        const line = (l: LangCode) => `${label.get(l)}: ${Str.needField.get(l)}`;
-        return { ok: false, message: new Text3(line("hi"), line("bn"), line("en")) };
-      }
-      continue;
+    if (!value && field.required) {
+      const label = fieldLabel(field);
+      const line = (l: LangCode) => `${label.get(l)}: ${Str.needField.get(l)}`;
+      return { ok: false, message: new Text3(line("hi"), line("bn"), line("en")) };
     }
+    // An empty optional field is kept too, so it still shows its label and blank line on the receipt.
     const label = fieldLabel(field);
     custom.push({ label: label.toJSON(), value, onPdf: field.onPdf, fieldId: field.id, atSignature: field.atSignature });
   }

@@ -12,6 +12,7 @@ import {
 } from "../../lib/data/types";
 import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
 import { formHeads, totalPaise, validateDraft } from "../../lib/ui/draft";
+import { isShown, resolveDesign } from "../../lib/ui/layout";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
 import Icon from "../ui/Icon";
@@ -39,11 +40,35 @@ export default function NewReceiptScreen() {
   } = useStore();
   const lang = settings.uiLang;
   const [saving, setSaving] = useState(false);
+  // The form is the receipt's own design: a field is asked for only if it is printed on this receipt.
+  const design = resolveDesign(settings.designs, draft.lang);
+  const printable = fields.filter((f) => f.active && f.onPdf);
+  const extraKeys = printable.map((f) => ({ key: `f:${f.id}`, atSignature: f.atSignature }));
+  const visibleExtras = printable.filter((f) => isShown(design, `f:${f.id}`, extraKeys));
+  const shows = {
+    address: isShown(design, "address", extraKeys),
+    phone: isShown(design, "phone", extraKeys),
+    ref: isShown(design, "ref", extraKeys),
+    note: isShown(design, "note", extraKeys),
+    mode: isShown(design, "mode", extraKeys),
+  };
+  /** The name the playground gives an element, in this receipt's language. */
+  const L = (key: string, fallback: string) => design.labels[key] || fallback;
+  const anyPayment = shows.mode || shows.ref || shows.note;
   const shownHeads = formHeads(draft, heads);
   const total = totalPaise(draft, heads);
   async function onPreview() {
     if (saving || busy) return;
-    const result = validateDraft(draft, heads, fields);
+    // Hidden parts are not kept: they are cleared, and their requirements do not apply.
+    const clean = {
+      ...draft,
+      phone: shows.phone ? draft.phone : "",
+      address: shows.address ? draft.address : "",
+      refNo: shows.ref ? draft.refNo : "",
+      note: shows.note ? draft.note : "",
+      payMode: shows.mode ? draft.payMode : ("CASH" as const),
+    };
+    const result = validateDraft(clean, heads, visibleExtras);
     if (!result.ok) {
       setMessage(result.message);
       return;
@@ -99,19 +124,21 @@ export default function NewReceiptScreen() {
                     }
                   />
                 </div>
-                <div className="field">
-                  <label htmlFor="donor-phone">{Str.mobile.get(lang)}</label>
-                  <input
-                    id="donor-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    value={draft.phone}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, phone: e.target.value }))
-                    }
-                    placeholder="+91"
-                  />
-                </div>
+                {shows.phone && (
+                  <div className="field">
+                    <label htmlFor="donor-phone">{L("phone", Str.mobile.get(lang))}</label>
+                    <input
+                      id="donor-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={draft.phone}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, phone: e.target.value }))
+                      }
+                      placeholder="+91"
+                    />
+                  </div>
+                )}
                 <div className="field">
                   <label htmlFor="donation-date">{Str.date.get(lang)}</label>
                   <input
@@ -129,67 +156,68 @@ export default function NewReceiptScreen() {
                     }}
                   />
                 </div>
-                <div className="field field-full">
-                  <label htmlFor="donor-address">{Str.address.get(lang)}</label>
-                  <textarea
-                    id="donor-address"
-                    rows={2}
-                    autoComplete="street-address"
-                    value={draft.address}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, address: e.target.value }))
-                    }
-                  />
-                </div>
-                {fields
-                  .filter((f) => f.active)
-                  .map((f) => (
-                    <div className="field" key={f.id}>
-                      <label htmlFor={`extra-${f.id}`}>
-                        {fieldLabel(f).get(lang)}
-                        {f.required ? " *" : ""}
-                      </label>
-                      {f.type === "CHOICE" ? (
-                        <select
-                          id={`extra-${f.id}`}
-                          required={f.required}
-                          value={draft.extras[f.id] ?? ""}
-                          onChange={(e) =>
-                            setDraft((d) => ({
-                              ...d,
-                              extras: { ...d.extras, [f.id]: e.target.value },
-                            }))
-                          }
-                        >
-                          <option value="" />
-                          {fieldOptions(f).map((o) => (
-                            <option key={o} value={o}>
-                              {o}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`extra-${f.id}`}
-                          required={f.required}
-                          inputMode={f.type === "NUMBER" ? "decimal" : "text"}
-                          value={draft.extras[f.id] ?? ""}
-                          onChange={(e) =>
-                            setDraft((d) => ({
-                              ...d,
-                              extras: { ...d.extras, [f.id]: e.target.value },
-                            }))
-                          }
-                        />
-                      )}
-                    </div>
-                  ))}
+                {shows.address && (
+                  <div className="field field-full">
+                    <label htmlFor="donor-address">{L("address", Str.address.get(lang))}</label>
+                    <textarea
+                      id="donor-address"
+                      rows={2}
+                      autoComplete="street-address"
+                      value={draft.address}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, address: e.target.value }))
+                      }
+                    />
+                  </div>
+                )}
+                {visibleExtras.map((f) => (
+                  <div className="field" key={f.id}>
+                    <label htmlFor={`extra-${f.id}`}>
+                      {L(`f:${f.id}`, fieldLabel(f).get(lang))}
+                      {f.required ? " *" : ""}
+                    </label>
+                    {f.type === "CHOICE" ? (
+                      <select
+                        id={`extra-${f.id}`}
+                        required={f.required}
+                        value={draft.extras[f.id] ?? ""}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            extras: { ...d.extras, [f.id]: e.target.value },
+                          }))
+                        }
+                      >
+                        <option value="" />
+                        {fieldOptions(f).map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id={`extra-${f.id}`}
+                        required={f.required}
+                        inputMode={f.type === "NUMBER" ? "decimal" : "text"}
+                        value={draft.extras[f.id] ?? ""}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            extras: { ...d.extras, [f.id]: e.target.value },
+                          }))
+                        }
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             </section>
             <section className="form-section" aria-labelledby="payment-title">
               <h2 id="payment-title">{Str.paymentDetails.get(lang)}</h2>
+              {shows.mode && (
               <div className="field">
-                <label id="pay-mode-label">{Str.paymentMode.get(lang)}</label>
+                <label id="pay-mode-label">{L("mode", Str.paymentMode.get(lang))}</label>
                 <div
                   className="chip-row"
                   role="group"
@@ -208,8 +236,10 @@ export default function NewReceiptScreen() {
                   ))}
                 </div>
               </div>
+              )}
+              {shows.ref && (
               <div className="field">
-                <label htmlFor="payment-ref">{Str.refNo.get(lang)}</label>
+                <label htmlFor="payment-ref">{L("ref", Str.refNo.get(lang))}</label>
                 <input
                   id="payment-ref"
                   value={draft.refNo}
@@ -218,8 +248,10 @@ export default function NewReceiptScreen() {
                   }
                 />
               </div>
+              )}
+              {shows.note && (
               <div className="field">
-                <label htmlFor="donation-note">{Str.note.get(lang)}</label>
+                <label htmlFor="donation-note">{L("note", Str.note.get(lang))}</label>
                 <textarea
                   id="donation-note"
                   rows={2}
@@ -229,6 +261,8 @@ export default function NewReceiptScreen() {
                   }
                 />
               </div>
+              )}
+              {!anyPayment && <p className="hint">{Str.noPaymentFields.get(lang)}</p>}
             </section>
           </div>
           <aside className="form-aside">

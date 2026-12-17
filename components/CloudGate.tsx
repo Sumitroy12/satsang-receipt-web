@@ -22,6 +22,7 @@ import {
   hasCloudSession,
   pendingCloudSaves,
   retryCloudSave,
+  discardCloudSave,
   watchCloudSession,
 } from "../lib/data/cloud";
 
@@ -162,6 +163,24 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
       setVerificationToken("");
       setVerificationReset((v) => v + 1);
     }
+  }
+  async function retryAll() {
+    setBusy(true);
+    setError("");
+    try {
+      for (const p of pending) await retryCloudSave(p.requestId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Retry failed");
+    } finally {
+      await refreshPending().catch(() => undefined);
+      setVersion((v) => v + 1);
+      setBusy(false);
+    }
+  }
+  async function discard(id: string, donor: string) {
+    if (!window.confirm(`Discard the unsent save for ${donor}? It cannot be undone.`)) return;
+    await discardCloudSave(id);
+    await refreshPending().catch((e) => setError(e.message));
   }
   async function retry(id: string) {
     setBusy(true);
@@ -468,16 +487,27 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
             {pending.length} pending {pending.length === 1 ? "save" : "saves"}
           </h2>
           <p>Retry the existing save to avoid creating a duplicate.</p>
+          <button className="btn btn-sm" disabled={busy} onClick={retryAll}>
+            Retry all
+          </button>
           {pending.map((p) => (
-            <button
-              className="btn btn-sm"
-              key={p.requestId}
-              disabled={busy}
-              onClick={() => retry(p.requestId)}
-            >
-              Retry ({p.row.receipt.mandirCode || "SR"}):{" "}
-              {p.row.receipt.donorName}
-            </button>
+            <span key={p.requestId}>
+              <button
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={() => retry(p.requestId)}
+              >
+                Retry ({p.row.receipt.mandirCode || "SR"}):{" "}
+                {p.row.receipt.donorName}
+              </button>
+              <button
+                className="text-btn"
+                disabled={busy}
+                onClick={() => discard(p.requestId, p.row.receipt.donorName)}
+              >
+                Discard
+              </button>
+            </span>
           ))}
         </section>
       )}

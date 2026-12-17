@@ -67,15 +67,15 @@ export default function ReceiptDetail({ id }: { id: number }) {
       const pdfBlob = await withPdf(false);
       const text = buildMessage(r, settings);
       const fileName = `${r.receiptNo.replace(/\//g, "-")}-${r.lang}.pdf`;
+      const file = new File([pdfBlob], fileName, { type: "application/pdf" });
       if (r.phone) {
-        // Opens the donor's own WhatsApp chat with the message filled in. The web cannot attach the PDF
-        // to that chat, so it is saved here and attached with the 📎 button.
+        // Opens the donor's WhatsApp chat with the message filled in. The web cannot attach the PDF to that chat,
+        // so it is saved here and attached with the 📎 button.
         downloadFile(pdfBlob, fileName);
         window.open(`https://wa.me/${r.phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`, "_blank");
         setMessage(Str.attachReceiptHint);
         return;
       }
-      const file = new File([pdfBlob], fileName, { type: "application/pdf" });
       if (canShareFiles()) await shareFile(file, text);
       else {
         downloadFile(pdfBlob, fileName);

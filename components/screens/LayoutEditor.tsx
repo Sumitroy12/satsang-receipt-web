@@ -11,7 +11,7 @@ import { Block, Labels, ornament } from "../../lib/pdf/receiptCanvas";
 import {
   ALIGNS, TEMPLATE_FIELD, BORDER_LINES, BORDER_PRESETS, BORDER_SHAPES, CORNER_STYLES, SIDE_MARKS, cleanPage, PAGE_PRESETS, PageKind, PageSize, BUILTIN_KEYS, contrast, Design, Designs, ElementStyle, LINE_STYLES, Placed,
   PATTERNS, PHOTO_MODES, PhotoMode, removeKey, REQUIRED_KEYS, resolveDesign, resolveRows, SHEET_WIDTH, styleOf, Theme,
-  UNDERLINE_CHOICES,
+  UNDERLINE_CHOICES, CF_KEYS,
 } from "../../lib/ui/layout";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
@@ -22,6 +22,12 @@ const BUILTIN_LABEL: Record<string, Text3> = {
   phone: Labels.phone, mode: Labels.mode, amount: Labels.amount, words: Labels.words,
   purpose: Labels.purpose, note: Labels.note, ref: Labels.ref,
   collection: Labels.collection, sign: Labels.sign, title: Labels.title,
+};
+const CF_NAME: Record<string, string> = {
+  "cf:greeting": "Counterfoil: greeting", "cf:thakur": "Counterfoil: Thakur line", "cf:mandir": "Counterfoil: mandir name",
+  "cf:title": "Counterfoil: title", "cf:no": "Counterfoil: receipt no.", "cf:date": "Counterfoil: date",
+  "cf:donor": "Counterfoil: received from", "cf:address": "Counterfoil: address", "cf:amount": "Counterfoil: amount",
+  "cf:purpose": "Counterfoil: purpose",
 };
 const HEADER_NAME: Record<string, string> = { mandir: "Mandir name", mandirAddress: "Mandir address", title: "Title", "photo:0": "Photo" };
 
@@ -73,6 +79,8 @@ export default function LayoutEditor() {
   const [resizing, setResizing] = useState(false);
   /** The "new or edit field" form, open in the playground. */
   const [fieldForm, setFieldForm] = useState<FieldDraft | null>(null);
+  /** Show the office copy (left panel) in the preview, as the printed sheet has it. */
+  const [showCf, setShowCf] = useState(true);
   const [built, setBuilt] = useState<BuiltReceipt | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedIndex, setSavedIndex] = useState(0);
@@ -173,6 +181,7 @@ export default function LayoutEditor() {
 
   function nameOf(key: string): string {
     if (design.labels[key]) return design.labels[key];
+    if (CF_NAME[key]) return CF_NAME[key];
     if (BUILTIN_LABEL[key]) return BUILTIN_LABEL[key].get(lang);
     if (HEADER_NAME[key]) return HEADER_NAME[key];
     if (key.startsWith("line:")) return "Divider line";
@@ -203,7 +212,7 @@ export default function LayoutEditor() {
   const isExtra = (key: string) => key.startsWith("line:") || key.startsWith("deco:");
   const canHide = (key: string) => !REQUIRED_KEYS.includes(key) && key !== "mandir" && key !== "photo:0";
   const canDelete = (key: string) =>
-    !REQUIRED_KEYS.includes(key) && !SETTING_FLAG[key] && !["mandir", "title"].includes(key);
+    !key.startsWith("cf:") && !REQUIRED_KEYS.includes(key) && !SETTING_FLAG[key] && !["mandir", "title"].includes(key);
   /** A field the mandir made itself; the four template ones can only be switched off. */
   const ownField = (key: string) => fields.find((f) => `f:${f.id}` === key);
   async function remove(key: string) {
@@ -246,6 +255,14 @@ export default function LayoutEditor() {
   }
   /** Auto layout: moves the line up or down the receipt. Hand layout: one layer forward or back. */
   function shift(key: string, by: -1 | 1) {
+    if (key.startsWith("cf:")) {
+      const order = design.counterfoil.flat();
+      const i = order.indexOf(key);
+      const j = i + by;
+      if (i < 0 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      return change({ counterfoil: order.map((k) => [k]) });
+    }
     if (placed) {
       const all = boxes();
       const order = Object.keys(all).sort((a, b) => all[a].z - all[b].z);
@@ -304,7 +321,7 @@ export default function LayoutEditor() {
   // text is re-laid-out for real instead of an old picture being stretched.
   useEffect(() => {
     nextRender.current = () =>
-      buildReceiptPdf({ data: sample, settings: { ...settings, designs }, heads, counterfoil: false, previewOnly: true })
+      buildReceiptPdf({ data: sample, settings: { ...settings, designs }, heads, counterfoil: showCf, previewOnly: true })
         .then((result) => {
           setBuilt(result);
           if (!nextRender.current && !gesture.current) setDrag(null);
@@ -323,7 +340,7 @@ export default function LayoutEditor() {
       }
       rendering.current = false;
     })();
-  }, [sample, designs, settings, heads, setMessage]);
+  }, [sample, designs, settings, heads, setMessage, showCf]);
 
   // ---- canvas geometry ----
   const blocks = built?.blocks ?? [];
@@ -646,7 +663,7 @@ export default function LayoutEditor() {
   );
   const box = selected && built ? boxes()[selected] : undefined;
   // Hand layout lists the top layer first, as in a photo editor; auto layout lists top of page first.
-  const listed = ["mandir", "mandirAddress", "title", ...rows.flat(), ...(photo.show ? ["photo:0"] : [])].filter(
+  const listed = ["mandir", "mandirAddress", "title", ...rows.flat(), ...(photo.show ? ["photo:0"] : []), ...(showCf ? design.counterfoil.flat() : [])].filter(
     (k) => !k.startsWith("f:") || extras.some((f) => `f:${f.id}` === k),
   );
   const layerKeys = placed ? [...listed].sort((a, b) => (placed[b]?.z ?? 0) - (placed[a]?.z ?? 0)) : listed;
@@ -840,7 +857,7 @@ export default function LayoutEditor() {
               onPatch={(patch, tag) => patchStyle(selected, patch, tag)}
               onReset={() => resetStyle(selected)}
             />
-            {BUILTIN_LABEL[selected] && (
+            {(BUILTIN_LABEL[selected] || selected.startsWith("cf:")) && (
               <Group title="Name on receipt" open={false}>
                 <label className="ed-control">
                   <span>Name on receipt ({langLabel(lang)})</span>
@@ -876,6 +893,7 @@ export default function LayoutEditor() {
           {settings.page.heightMm > 0 && (
             <Toggle label="Landscape" value={settings.page.landscape} onChange={(landscape) => setPage({ landscape })} />
           )}
+          <Toggle label="Show the counterfoil (office copy) in the preview" value={showCf} onChange={setShowCf} />
           <p className="hint">Applies at once, not on Save.</p>
         </section>
 

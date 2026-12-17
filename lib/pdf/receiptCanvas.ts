@@ -209,87 +209,9 @@ export function drawReceipt(
   ];
   if (options.length > MAX_OPTIONS) options = options.filter((o) => o.ticked);
 
-  // ---- left: counterfoil (office copy only) ----
-  let y = 34;
-  function stub(): number {
-    const cx = (STUB_LEFT + STUB_RIGHT) / 2;
-    y = pen.ornamented(say(s.greeting), cx, y, STUB_RIGHT - STUB_LEFT, 28) + 6;
-    y =
-      pen.centered(Labels.thakur.exact(lang), STUB_LEFT, STUB_RIGHT, y, 30, {
-        italic: true,
-      }) + 12;
-    y =
-      pen.centered(
-        say(s.mandirName).toUpperCase(),
-        STUB_LEFT,
-        STUB_RIGHT,
-        y,
-        34,
-        { bold: true },
-      ) + 10;
-    pen.rule(STUB_LEFT + 70, y, STUB_RIGHT - 70);
-    ctx.fillStyle = theme.accent;
-    ctx.beginPath();
-    ctx.arc(cx, y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    y += 14;
-    y = pen.centered(
-      Labels.counterfoil.exact(lang),
-      STUB_LEFT,
-      STUB_RIGHT,
-      y,
-      32,
-      { bold: true },
-    );
-    pen.rule(cx - 90, y + 2, cx + 90);
-    y += 16;
-    y = pen.field(
-      Labels.no.exact(lang),
-      r.receiptNo,
-      STUB_LEFT,
-      STUB_RIGHT,
-      y,
-      26,
-    );
-    y = pen.field(Labels.date.exact(lang), date, STUB_LEFT, STUB_RIGHT, y, 26);
-    y = pen.field(
-      Labels.receivedShort.exact(lang),
-      r.donorName,
-      STUB_LEFT,
-      STUB_RIGHT,
-      y,
-      26,
-    );
-    if (address.trim())
-      y = pen.field(
-        Labels.address.exact(lang),
-        address,
-        STUB_LEFT,
-        STUB_RIGHT,
-        y,
-        26,
-      );
-    y = pen.field(
-      Labels.amount.exact(lang),
-      formatMoney(r.amountPaise),
-      STUB_LEFT,
-      STUB_RIGHT,
-      y,
-      26,
-    );
-    y +=
-      pen.text(
-        `${Labels.purposeShort.exact(lang)} :`,
-        STUB_LEFT,
-        y,
-        STUB_RIGHT - STUB_LEFT,
-        26,
-      ) + 8;
-    return pen.boxes(options, STUB_LEFT, STUB_RIGHT, y, 24);
-  }
-  const stubBottom = counterfoil ? stub() : 0;
 
   // ---- right: header ----
+  let y = 40;
   const photoRect = (p: Photo) => {
     const image = input.photoImages.get(p.id);
     return p.show && image ? { x: SHEET_LEFT + p.x, y: p.y, w: p.w, h: (p.w * image.h) / image.w } : null;
@@ -397,7 +319,7 @@ export function drawReceipt(
     };
   };
   const fieldCell = (key: string, fallback: string, value: string, base = 30): Cell | null => {
-    if (!value.trim()) return null;
+    // An empty field still shows its label and blank line, so the receipt keeps the layout it was designed with.
     const text = label(key, fallback);
     const px = size(key, base);
     return {
@@ -418,6 +340,7 @@ export function drawReceipt(
     .join(", ");
 
   const cell = (key: string): Cell | null => {
+    if (key.startsWith("cf:")) return cfCell(key);
     const st = styleOf(design, key);
     if (st.hidden && !REQUIRED_KEYS.includes(key)) return null;
     switch (key) {
@@ -569,6 +492,61 @@ export function drawReceipt(
     return h;
   };
 
+  /** The office copy's parts: the same kinds of rows as the receipt, in the left-hand panel. */
+  const cfCell = (key: string): Cell | null => {
+    if (styleOf(design, key).hidden) return null;
+    const full = STUB_RIGHT - STUB_LEFT;
+    switch (key) {
+      case "cf:greeting":
+        return {
+          natural: full,
+          draw: (l, r2, top) => pen.ornamented(say(s.greeting), (l + r2) / 2, top, r2 - l, size(key, 28)) + 6,
+        };
+      case "cf:thakur":
+        return {
+          natural: full,
+          draw: (l, r2, top) => pen.centered(Labels.thakur.exact(lang), l, r2, top, size(key, 30), { italic: true }) + 12,
+        };
+      case "cf:mandir":
+        return {
+          natural: full,
+          draw: (l, r2, top) => pen.centered(say(s.mandirName).toUpperCase(), l, r2, top, size(key, 34), { bold: true }) + 10,
+        };
+      case "cf:title":
+        return {
+          natural: full,
+          draw: (l, r2, top) => {
+            const mid = (l + r2) / 2;
+            const bottom = pen.centered(label(key, Labels.counterfoil.exact(lang)), l, r2, top, size(key, 32), { bold: true });
+            pen.rule(mid - 90, bottom + 2, mid + 90);
+            return bottom + 16;
+          },
+        };
+      case "cf:no":
+        return fieldCell(key, Labels.no.exact(lang), r.receiptNo, 26);
+      case "cf:date":
+        return fieldCell(key, Labels.date.exact(lang), dateDisplay(r.epochDay), 26);
+      case "cf:donor":
+        return fieldCell(key, Labels.receivedShort.exact(lang), r.donorName, 26);
+      case "cf:address":
+        return address.trim() ? fieldCell(key, Labels.address.exact(lang), address, 26) : null;
+      case "cf:amount":
+        return fieldCell(key, Labels.amount.exact(lang), formatMoney(r.amountPaise), 26);
+      case "cf:purpose": {
+        const text = `${label(key, Labels.purposeShort.exact(lang))} :`;
+        const px = size(key, 26);
+        return {
+          natural: full,
+          draw: (l, r2, top) => {
+            const after = top + pen.text(text, l, top, r2 - l, px, { italic: true, color: styleOf(design, key).color || theme.ink }) + 8;
+            return pen.boxes(options, l, r2, after, 24);
+          },
+        };
+      }
+    }
+    return null;
+  };
+
   const GAP = 28;
   const COLUMN_GAP = 48;
   /** One row across [x0, x0 + colWidth], starting at [top]. Returns the next free top. */
@@ -691,6 +669,22 @@ export function drawReceipt(
     y = heading("footer", say(s.footer), MAIN_LEFT, MAIN_RIGHT, y + 6, 28);
 
   // Photos over the text come last, so they cover it.
+  // The office copy, in the left-hand panel, laid out from its own parts.
+  let stubBottom = 0;
+  if (counterfoil) {
+    // Parts moved by hand sit where they were put; the rest follow each other from the top.
+    const cfPlaced = design.free[input.columns === 2 ? "wide" : "tall"] ?? {};
+    let cfTop = 34;
+    for (const key of design.counterfoil.flat().filter((k) => !cfPlaced[k]))
+      cfTop = drawRow([key], STUB_LEFT, STUB_RIGHT - STUB_LEFT, cfTop);
+    stubBottom = cfTop;
+    for (const key of design.counterfoil.flat().filter((k) => cfPlaced[k])) {
+      const c = cfCell(key);
+      const box = cfPlaced[key];
+      if (c) stubBottom = Math.max(stubBottom, place(key, c, box.x, box.w, box.y));
+    }
+  }
+
   for (const p of design.photos.filter((p) => p.mode === "front")) drawPhoto(p);
 
   const photoBottom = Math.max(0, ...design.photos.map((p) => { const r = photoRect(p); return r ? r.y + r.h : 0; }));

@@ -82,9 +82,15 @@ export async function cloudSave(
     savedOperation,
   );
   const result = response.data;
+  if (!result) throw new Error("Shared register did not confirm the save.");
   await local.put("operations", { ...savedOperation, saved: result });
   window.dispatchEvent(new Event("cloud-outbox"));
   return result;
+}
+/** Drops a pending save that will never go through. The receipt is not kept anywhere else. */
+export async function discardCloudSave(requestId: string): Promise<void> {
+  await (await outbox()).delete("operations", requestId);
+  window.dispatchEvent(new Event("cloud-outbox"));
 }
 export async function retryCloudSave(requestId: string) {
   const operation: Operation | undefined = await (

@@ -248,6 +248,30 @@ export function styleOf(design: Pick<Design, "styles">, key: string): ElementSty
   return { ...DEFAULT_ELEMENT_STYLE, ...(design.styles[key] ?? {}) };
 }
 
+/** The office copy's parts. Each can be moved, restyled, hidden like any other element. */
+export const CF_KEYS = [
+  "cf:greeting", "cf:thakur", "cf:mandir", "cf:title", "cf:no", "cf:date",
+  "cf:donor", "cf:address", "cf:amount", "cf:purpose",
+] as const;
+export const DEFAULT_COUNTERFOIL: string[][] = CF_KEYS.map((k) => [k]);
+
+/** Keeps known parts only, each once, in the order saved; any missing part is added at the end. */
+export function cleanCounterfoil(value: unknown): string[][] {
+  if (!Array.isArray(value)) return DEFAULT_COUNTERFOIL.map((r) => [...r]);
+  const seen = new Set<string>();
+  const rows: string[][] = [];
+  for (const row of value.slice(0, 60)) {
+    for (const k of Array.isArray(row) ? row : [row]) {
+      if (typeof k === "string" && (CF_KEYS as readonly string[]).includes(k) && !seen.has(k)) {
+        seen.add(k);
+        rows.push([k]);
+      }
+    }
+  }
+  for (const k of CF_KEYS) if (!seen.has(k)) rows.push([k]);
+  return rows;
+}
+
 /** Width of the donor copy in design units. */
 export const SHEET_WIDTH = 1322;
 /** Slot 0 is the mandir photo; slots 1 and 2 are extra photos. */
@@ -333,6 +357,8 @@ export interface Design {
   photos: Photo[];
   /** Empty = the rows arrange everything automatically. */
   free: FreeLayout;
+  /** The office copy (counterfoil): its parts, top to bottom. */
+  counterfoil: string[][];
   /** Hindi/Bengali only: keep the English layout and look, keep own labels. */
   follow?: boolean;
 }
@@ -432,7 +458,7 @@ export function cleanDesign(value: unknown): Design {
   const labels: Record<string, string> = {};
   for (const [k, v] of Object.entries(record(o.labels)).slice(0, 200))
     if (typeof v === "string" && v.trim()) labels[k] = v.slice(0, 120);
-  return { rows: cleanLayout(o.rows), theme: cleanTheme(o.theme), styles: cleanStyles(o.styles, o.sizes), labels, photos: cleanPhotos(o.photos ?? o.photo), free: cleanFree(o.free), follow: o.follow === true };
+  return { rows: cleanLayout(o.rows), theme: cleanTheme(o.theme), styles: cleanStyles(o.styles, o.sizes), labels, photos: cleanPhotos(o.photos ?? o.photo), free: cleanFree(o.free), counterfoil: cleanCounterfoil(o.counterfoil), follow: o.follow === true };
 }
 
 export function cleanDesigns(value: unknown): Designs {
@@ -470,6 +496,14 @@ export function resolveRows(layout: unknown, extras: { key: string; atSignature?
 export function removeKey(rows: string[][], key: string): string[][] {
   if (REQUIRED_KEYS.includes(key)) return rows;
   return rows.map((r) => r.filter((k) => k !== key)).filter((r) => r.length);
+}
+
+/**
+ * Whether an element is on the receipt: it is in the layout (or an extra field the layout adds) and not
+ * hidden. The entry form follows this, so what is typed is what is printed.
+ */
+export function isShown(design: Design, key: string, extras: { key: string; atSignature?: boolean }[]): boolean {
+  return resolveRows(design.rows, extras).flat().includes(key) && !styleOf(design, key).hidden;
 }
 
 /** The sheet the receipt is printed on. Auto = the receipt's own height on an A4-wide page (the old default). */
