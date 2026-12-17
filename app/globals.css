@@ -2050,6 +2050,7 @@ body {
   flex: 1;
 }
 .active-register-bar {
+  width: calc(100% - 40px);
   max-width: 1116px;
   margin: 14px auto 0;
   display: flex;

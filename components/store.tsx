@@ -263,20 +263,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   if (loadError)
     return (
-      <main className="screen-body">
-        <h1>Unable to open receipt register</h1>
-        <p role="alert">{loadError}</p>
-        <button
-          className="btn"
-          onClick={() => {
-            setLoadError("");
-            refreshAll()
-              .then(() => setReady(true))
-              .catch((e) => setLoadError(e.message));
-          }}
-        >
-          Retry
-        </button>
+      <main className="connection-page">
+        <div className="connection-card">
+          <h1>Unable to open receipt register</h1>
+          <p role="alert">{loadError}</p>
+          <div className="btn-row">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setLoadError("");
+                refreshAll()
+                  .then(() => setReady(true))
+                  .catch((e) => setLoadError(e.message));
+              }}
+            >
+              Retry
+            </button>
+            {/* The session survives a reload, which starts again at the list of registers. */}
+            <button className="btn btn-secondary" onClick={() => window.location.reload()}>
+              All registers
+            </button>
+          </div>
+        </div>
       </main>
     );
   return (

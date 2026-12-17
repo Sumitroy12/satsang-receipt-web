@@ -9,6 +9,7 @@ import {
   CollectionRegister,
   gatewayRequest,
   selectCollection,
+  currentCollection,
   setCurrentUserName,
 } from "../lib/data/gateway";
 import CollectionDashboard from "./CollectionDashboard";
@@ -122,6 +123,9 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
     };
   }, [signedIn, version]);
   if (!cloudEnabled) return children;
+  // The register on screen is the one requests must go to, even if the module holding it reloaded.
+  if (activeRegister && currentCollection()?.id !== activeRegister.id)
+    selectCollection(activeRegister);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
