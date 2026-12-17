@@ -10,6 +10,13 @@ async function passwordHash(password,salt) {
   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},key,256);
   return Array.from(new Uint8Array(bits),b=>b.toString(16).padStart(2,'0')).join('');
 }
+const MAX_WRONG = 5;
+const LOCKED = 'This account is locked after 5 wrong passwords. Ask an administrator to unlock it.';
+// No complexity rules by choice; the 5-attempt lock is what stops guessing.
+function newPassword(value) {
+  if(typeof value!=='string'||value.length<4||value.length>128)throw new ApiError(400,'Use a password with 4 to 128 characters');
+  return value;
+}
 function staffEmail(value) {
   if(typeof value!=='string'||value.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(value.trim()))throw new ApiError(400,'Enter a valid email address');
   return value.trim().toLowerCase();
@@ -18,7 +25,7 @@ async function jsonBody(request) {
   const reader = request.body?.getReader();
   if (!reader) throw new ApiError(400, 'Request body required');
   const parts = []; let length = 0;
-  try { while (true) { const { done, value } = await reader.read(); if (done) break; length += value.length; if (length > 262144) { await reader.cancel(); throw new ApiError(413, 'Request too large'); } parts.push(value); } }
+  try { while (true) { const { done, value } = await reader.read(); if (done) break; length += value.length; if (length > 1048576) { await reader.cancel(); throw new ApiError(413, 'Request too large'); } parts.push(value); } }
   finally { reader.releaseLock(); }
   const bytes = new Uint8Array(length); let offset = 0; for (const p of parts) { bytes.set(p, offset); offset += p.length; }
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { throw new ApiError(400, 'Invalid JSON'); }
@@ -55,6 +62,7 @@ export class FirebaseGateway extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS staff (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, salt TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS session_staff (session_id TEXT PRIMARY KEY, staff_id TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS staff_roles (staff_id TEXT PRIMARY KEY, role TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS auth_state (staff_id TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, reset_requested INTEGER NOT NULL DEFAULT 0)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS collection_registers (id TEXT PRIMARY KEY, value TEXT NOT NULL)');
   }
   rows(query,...values){return this.sql.exec(query,...values).toArray();}
@@ -68,29 +76,84 @@ export class FirebaseGateway extends DurableObject {
     this.limit('register:'+ip,5,3600000);
     const email=staffEmail(body.email);
     if(typeof body.name!=='string'||!body.name.trim()||body.name.length>100)throw new ApiError(400,'Enter your name');
-    if(typeof body.password!=='string'||body.password.length<12||body.password.length>128)throw new ApiError(400,'Use a password with 12 to 128 characters');
+    newPassword(body.password);
     if(email===(this.env.FIREBASE_EMAIL||'').toLowerCase()||this.rows('SELECT id FROM staff WHERE email=?',email).length)throw new ApiError(409,'This email already has an account. Please sign in.');
     if(this.rows("SELECT COUNT(*) AS count FROM staff WHERE status='pending'")[0].count>=100)throw new ApiError(429,'Registration is temporarily full. Contact the mandir administrator.');
     const salt=crypto.randomUUID();const hash=await passwordHash(body.password,salt);
     this.sql.exec('INSERT INTO staff VALUES (?,?,?,?,?,?,?)',crypto.randomUUID(),email,body.name.trim(),hash,salt,'pending',Date.now());
     return {message:'Registration received. The mandir administrator must approve your account before you can sign in.'};
   }
+  state(id){return this.rows('SELECT * FROM auth_state WHERE staff_id=?',id)[0]||{fails:0,locked_until:0,reset_requested:0};}
+  setState(id,change){
+    const s={...this.state(id),...change};
+    this.sql.exec('INSERT INTO auth_state VALUES (?,?,?,?) ON CONFLICT(staff_id) DO UPDATE SET fails=excluded.fails,locked_until=excluded.locked_until,reset_requested=excluded.reset_requested',id,s.fails,s.locked_until,s.reset_requested);
+  }
+  async ownerMatches(password){
+    const secret=this.env.SHARED_PASSWORD;if(!secret)return false;
+    const row=this.rows("SELECT value FROM configuration WHERE name='owner-password'")[0];
+    const changed=row&&JSON.parse(row.value);
+    // Changing the deployed secret discards the in-app password: the owner's recovery path.
+    if(changed&&changed.secret===await passwordHash(secret,changed.salt))return equal(await passwordHash(password,changed.salt),changed.hash);
+    return equal(password,secret);
+  }
+  /** Checks a password, counting wrong ones and locking the account at MAX_WRONG. */
+  async checkPassword(id,matches,wrong){
+    const before=this.state(id);
+    if(before.locked_until>Date.now())throw new ApiError(423,LOCKED);
+    if(await matches()){this.setState(id,{fails:0,locked_until:0});return;}
+    // Read again: parallel guesses must each count.
+    const now=this.state(id);const fails=(before.locked_until?0:now.fails)+1;
+    if(fails<MAX_WRONG){this.setState(id,{fails,locked_until:0});throw new ApiError(401,wrong);}
+    // The owner may be the only administrator, so that lock also lifts after a day.
+    this.setState(id,{fails:0,locked_until:id==='admin'?Date.now()+86400000:Number.MAX_SAFE_INTEGER});
+    throw new ApiError(423,LOCKED);
+  }
+  revoke(staffId,keep=''){
+    this.sql.exec('DELETE FROM sessions WHERE id<>? AND id IN (SELECT session_id FROM session_staff WHERE staff_id=?)',keep,staffId);
+    this.sql.exec('DELETE FROM session_staff WHERE session_id<>? AND staff_id=?',keep,staffId);
+  }
   async login(password,ip,email=''){
     this.limit('login:'+ip,10,900000);
     let staffId='admin';
     if(email && staffEmail(email)!==(this.env.FIREBASE_EMAIL||'').toLowerCase()){
       const user=this.rows('SELECT * FROM staff WHERE email=?',staffEmail(email))[0];
-      const hash=await passwordHash(password,user?.salt||'unregistered-staff-account');
-      if(!user||!await equal(hash,user.hash))throw new ApiError(401,'Email or password is incorrect');
+      const matches=async()=>{const hash=await passwordHash(password,user?.salt||'unregistered-staff-account');return Boolean(user)&&equal(hash,user.hash);};
+      if(!user){await matches();throw new ApiError(401,'Email or password is incorrect');}
+      await this.checkPassword(user.id,matches,'Email or password is incorrect');
       if(user.status!=='active')throw new ApiError(403,user.status==='pending'?'Your account is waiting for administrator approval.':'Your account does not have access. Contact the mandir administrator.');
       staffId=user.id;
-    }else if(!this.env.SHARED_PASSWORD || !await equal(password,this.env.SHARED_PASSWORD)) throw new ApiError(401,'Incorrect staff password');
+    }else await this.checkPassword('admin',()=>this.ownerMatches(password),'Incorrect staff password');
     const token=crypto.randomUUID()+crypto.randomUUID(); const hashed=Array.from(await digest(token)).join('-');
     this.sql.exec('DELETE FROM sessions WHERE expires<?',Date.now());
     this.sql.exec('DELETE FROM session_staff WHERE session_id NOT IN (SELECT id FROM sessions)');
     this.sql.exec('INSERT INTO sessions VALUES (?,?)',hashed,Date.now()+28800000);
     this.sql.exec('INSERT INTO session_staff VALUES (?,?)',hashed,staffId);
     return token;
+  }
+  async changePassword(token,body){
+    const session=Array.from(await digest(token)).join('-');
+    const id=this.rows('SELECT staff_id FROM session_staff WHERE session_id=?',session)[0]?.staff_id;
+    if(!id)throw new ApiError(401,'Please sign in');
+    const next=newPassword(body?.next);const current=typeof body?.current==='string'?body.current.slice(0,200):'';
+    const user=id==='admin'?null:this.rows('SELECT * FROM staff WHERE id=?',id)[0];
+    await this.checkPassword(id,async()=>id==='admin'?this.ownerMatches(current):equal(await passwordHash(current,user.salt),user.hash),'Current password is wrong');
+    await this.storePassword(id,next);
+    this.revoke(id,session);
+    return {ok:true};
+  }
+  async storePassword(id,password){
+    const salt=crypto.randomUUID();const hash=await passwordHash(password,salt);
+    if(id!=='admin'){this.sql.exec('UPDATE staff SET hash=?,salt=? WHERE id=?',hash,salt,id);return;}
+    const value=JSON.stringify({hash,salt,secret:await passwordHash(this.env.SHARED_PASSWORD,salt)});
+    this.sql.exec("INSERT INTO configuration VALUES ('owner-password',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",value);
+  }
+  /** "Forgot password": flags the account for the administrators. The reply never says if it exists. */
+  async forgot(body,ip){
+    this.limit('forgot:'+ip,5,3600000);
+    const email=staffEmail(body?.email);
+    const id=email===(this.env.FIREBASE_EMAIL||'').toLowerCase()?'admin':this.rows('SELECT id FROM staff WHERE email=?',email)[0]?.id;
+    if(id)this.setState(id,{reset_requested:1});
+    return {message:'If this account exists, the administrators can now see your request. Ask them for a temporary password.'};
   }
   async authorize(token,ip,write) {
     this.limit('ip:'+ip,180);
@@ -105,20 +168,36 @@ export class FirebaseGateway extends DurableObject {
     return {...user,isOwner:false,role:this.rows('SELECT role FROM staff_roles WHERE staff_id=?',user.id)[0]?.role||'staff'};
   }
   async signOut(token){const id=Array.from(await digest(token)).join('-');this.sql.exec('DELETE FROM sessions WHERE id=?',id);this.sql.exec('DELETE FROM session_staff WHERE session_id=?',id);return {ok:true};}
-  async staffAccounts(){return this.rows("SELECT s.id,s.email,s.name,s.status,s.created,COALESCE(r.role,'staff') AS role FROM staff s LEFT JOIN staff_roles r ON r.staff_id=s.id ORDER BY s.created DESC");}
+  async staffAccounts(){
+    const flags=id=>{const s=this.state(id);return {locked:s.locked_until>Date.now(),resetRequested:Boolean(s.reset_requested)};};
+    const list=this.rows("SELECT s.id,s.email,s.name,s.status,s.created,COALESCE(r.role,'staff') AS role FROM staff s LEFT JOIN staff_roles r ON r.staff_id=s.id ORDER BY s.created DESC").map(p=>({...p,...flags(p.id)}));
+    // The owner is listed only when another administrator has something to do for them.
+    const owner=flags('admin');
+    if(owner.locked||owner.resetRequested)list.push({id:'admin',email:this.env.FIREBASE_EMAIL,name:'Owner',status:'active',created:0,role:'admin',isOwner:true,...owner});
+    return list;
+  }
   async updateStaff(body,actor){
     if(actor?.role!=='admin')throw new ApiError(403,'Administrator access required');
+    if(body?.action==='unlock'||body?.action==='reset'){
+      const target=(await this.staffAccounts()).find(p=>p.id===body.id)||(body.id==='admin'?{id:'admin',role:'admin',isOwner:true}:null);
+      if(!target)throw new ApiError(404,'Staff account not found');
+      if(body.action==='reset'){
+        if(target.isOwner)throw new ApiError(403,'Only the owner can change the owner password');
+        if(!actor.isOwner&&target.role==='admin')throw new ApiError(403,'Only the owner can manage administrators');
+        await this.storePassword(target.id,newPassword(body.password));
+        this.revoke(target.id);
+      }
+      this.setState(target.id,{fails:0,locked_until:0,reset_requested:body.action==='reset'?0:this.state(target.id).reset_requested});
+      return {ok:true};
+    }
     if(typeof body?.id!=='string'||!['active','rejected','disabled'].includes(body.status)|| (body.role!==undefined&&!['admin','staff'].includes(body.role)))throw new ApiError(400,'Invalid staff update');
-    const target=(await this.staffAccounts()).find(p=>p.id===body.id);
+    const target=(await this.staffAccounts()).find(p=>p.id===body.id&&!p.isOwner);
     if(!target)throw new ApiError(404,'Staff account not found');
     if(!actor.isOwner&&(body.role!==undefined||target.role==='admin'))throw new ApiError(403,'Only the owner can manage administrators');
     if(body.role==='admin'&&body.status!=='active')throw new ApiError(400,'Approve access before making an administrator');
     if(body.role!==undefined)this.sql.exec('INSERT INTO staff_roles VALUES (?,?) ON CONFLICT(staff_id) DO UPDATE SET role=excluded.role',body.id,body.role);
     this.sql.exec('UPDATE staff SET status=? WHERE id=?',body.status,body.id);
-    if(body.status!=='active'){
-      this.sql.exec('DELETE FROM sessions WHERE id IN (SELECT session_id FROM session_staff WHERE staff_id=?)',body.id);
-      this.sql.exec('DELETE FROM session_staff WHERE staff_id=?',body.id);
-    }
+    if(body.status!=='active')this.revoke(body.id);
     return {ok:true};
   }
   async bearer(){
@@ -282,7 +361,7 @@ export class FirebaseGateway extends DurableObject {
           if((old.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
           if(old.cloudRevision!==r.cloudRevision)throw new ApiError(409,'Receipt changed on another device. Refresh and reopen it.');
           if(old.status!=='ACTIVE'||old.fy!==fy)throw new ApiError(409,'This receipt cannot be changed');
-          Object.assign(r,{id:old.id,fy:old.fy,seq:old.seq,receiptNo:old.receiptNo,createdAt:old.createdAt,cloudRevision:old.cloudRevision+1,editedAt:now,history:[...old.history,{at:now,epochDay:old.epochDay,donorName:old.donorName,phone:old.phone||'',address:old.address,amountPaise:old.amountPaise,payMode:old.payMode,refNo:old.refNo,note:old.note,custom:old.custom,items:oldRow.items.map(i=>({name:i.nameHi,amountPaise:i.amountPaise}))}]});
+          Object.assign(r,{id:old.id,fy:old.fy,seq:old.seq,receiptNo:old.receiptNo,createdAt:old.createdAt,cloudRevision:old.cloudRevision+1,editedAt:now,history:[...old.history,{at:now,epochDay:old.epochDay,donorName:old.donorName,phone:old.phone||'',address:old.address,amountPaise:old.amountPaise,payMode:old.payMode,refNo:old.refNo,note:old.note,custom:old.custom,items:oldRow.items.map(i=>({name:i.nameEn||i.nameHi,amountPaise:i.amountPaise}))}]});
           Object.assign(r,{mandirCode:old.mandirCode||collection.mandirCode||'SR',mandirSequence:old.mandirSequence||old.seq,mandirReceiptNo:old.mandirReceiptNo||old.receiptNo,mandirNumberKey:old.mandirNumberKey||((old.mandirCode||'SR')+'/'+fy+'/'+String(old.mandirSequence||old.seq).padStart(12,'0'))});
         }else{
           counter=docs.get(names[1])||{prefix:'SR',lastId:0,sequences:{},floorFy:fy,floor:1};
@@ -328,6 +407,11 @@ export default {
           const verification=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.turnstileToken,remoteip:ip}),signal:AbortSignal.timeout(15000)});
           const check=await verification.json();if(!check.success||check.hostname!==new URL(env.ALLOWED_ORIGIN).hostname||check.action!=='staff_login')throw new ApiError(403,'Login verification failed. Please try again.');
           response=url.pathname==='/register'?reply(await gateway.register(body,ip),201):reply({token:await gateway.login(body.password,ip,body.email||'')});
+        }else if(url.pathname==='/forgot'&&request.method==='POST'){
+          const body=await jsonBody(request);if(typeof body.turnstileToken!=='string'||body.turnstileToken.length>2048)throw new ApiError(400,'Complete the login verification');
+          const verification=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:body.turnstileToken,remoteip:ip}),signal:AbortSignal.timeout(15000)});
+          const check=await verification.json();if(!check.success||check.hostname!==new URL(env.ALLOWED_ORIGIN).hostname||check.action!=='staff_login')throw new ApiError(403,'Login verification failed. Please try again.');
+          response=reply(await gateway.forgot(body,ip));
         }else{
           const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');
           const identity=await gateway.authorize(token,ip,request.method==='POST');
@@ -335,6 +419,7 @@ export default {
           const collectionId=scoped?scoped[1]:'main',path=scoped?scoped[2]:url.pathname;
           if(scoped)await gateway.collection(collectionId);
           if(url.pathname==='/me'&&request.method==='GET')response=reply(identity);
+          else if(url.pathname==='/password'&&request.method==='POST')response=reply(await gateway.changePassword(token,await jsonBody(request)));
           else if(url.pathname==='/logout'&&request.method==='POST')response=reply(await gateway.signOut(token));
           else if(url.pathname==='/staff'&&['GET','POST'].includes(request.method)){
             if(identity.role!=='admin')throw new ApiError(403,'Administrator access required');
@@ -347,14 +432,17 @@ export default {
           }
           else if(url.pathname==='/status'&&request.method==='GET'){await gateway.api('/register/numbering').catch(e=>{throw e;});response=reply({ready:true});}
           else if(/^\/config\/(settings|heads|fields)$/.test(path)&&request.method==='GET')response=reply(await gateway.config(path.split('/')[2],collectionId));
-          else if(path==='/config'&&request.method==='POST')response=reply(await gateway.saveConfig(await jsonBody(request),collectionId));
+          else if(path==='/config'&&request.method==='POST'){
+            if(identity.role!=='admin')throw new ApiError(403,'Only the administrator can change mandir settings');
+            response=reply(await gateway.saveConfig(await jsonBody(request),collectionId));
+          }
           else if(path==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since'),collectionId));
           else if(/^\/receipts\/\d+$/.test(path)&&request.method==='GET')response=reply(await gateway.receipt(path.split('/')[2],collectionId));
           else if(path==='/receipts'&&request.method==='POST')response=reply(await gateway.save(await jsonBody(request),collectionId));
           else throw new ApiError(404,'Not found');
         }
       }
-    }catch(e){const status=e.status||(/Please sign in|Incorrect staff/.test(e.message)?401:/Too many/.test(e.message)?429:/changed|cannot be changed|conflict/.test(e.message)?409:/not found/.test(e.message)?404:503);response=reply({error:status===503?'Service temporarily unavailable. Please retry.':e.message},status);if(status===429)response.headers.set('Retry-After','60');}
+    }catch(e){const status=e.status||(/locked/.test(e.message)?423:/Current password|Use a password|Enter |Invalid |Choose /.test(e.message)?400:/Only |Administrator access|administrator approval|does not have access/.test(e.message)?403:/already has an account/.test(e.message)?409:/Please sign in|Incorrect staff|Email or password/.test(e.message)?401:/Too many/.test(e.message)?429:/changed|cannot be changed|conflict/.test(e.message)?409:/not found/.test(e.message)?404:503);response=reply({error:status===503?'Service temporarily unavailable. Please retry.':e.message},status);if(status===429)response.headers.set('Retry-After','60');}
     response=new Response(response.body,response);for(const[k,v]of Object.entries(cors))response.headers.set(k,v);response.headers.set('X-Content-Type-Options','nosniff');return response;
   }
 };

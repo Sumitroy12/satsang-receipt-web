@@ -4,7 +4,7 @@ import { useStore } from "./store";
 import { Str } from "../lib/ui/strings";
 import TemplePhoto from "./ui/TemplePhoto";
 
-async function compressPhoto(file: File): Promise<string> {
+export async function compressPhoto(file: File): Promise<string> {
   if (!file.type.startsWith("image/") || file.size > 15 * 1024 * 1024)
     throw new Error("Choose an image smaller than 15 MB.");
   const url = URL.createObjectURL(file);

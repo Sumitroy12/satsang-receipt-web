@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { saveHead } from "../../lib/data/db";
-import { Head } from "../../lib/data/types";
+import { Head, headName } from "../../lib/data/types";
 import { Str } from "../../lib/ui/strings";
 import Icon from "../ui/Icon";
 import { useStore } from "../store";
@@ -22,7 +22,7 @@ export default function HeadsScreen() {
   }
 
   async function onSave() {
-    if (!editing || !editing.nameHi.trim()) return;
+    if (!editing || !editing.nameEn.trim()) return;
     const existing = heads.find((h) => h.id === editing.id);
     await saveHead({
       id: editing.id,
@@ -55,13 +55,13 @@ export default function HeadsScreen() {
                   })
                 }
               >
-                {h.nameHi || h.nameEn}
+                {headName(h).get(lang)}
               </button>
               <button
                 className={`switch ${h.active ? "on" : ""}`}
                 role="switch"
                 aria-checked={h.active}
-                aria-label={`${h.nameHi || h.nameEn} · ${Str.active.get(lang)}`}
+                aria-label={`${headName(h).get(lang)} · ${Str.active.get(lang)}`}
                 onClick={() => toggleActive(h)}
               >
                 <span className="knob" />
@@ -83,8 +83,20 @@ export default function HeadsScreen() {
           onClose={() => setEditing(null)}
         >
           <div className="field">
+            <label htmlFor="heads-field-3">
+              {Str.name.get(lang)} (English) *
+            </label>
+            <input
+              id="heads-field-3"
+              value={editing.nameEn}
+              onChange={(e) =>
+                setEditing({ ...editing, nameEn: e.target.value })
+              }
+            />
+          </div>
+          <div className="field">
             <label htmlFor="heads-field-1">
-              {Str.name.get(lang)} (हिंदी) *
+              {Str.name.get(lang)} (हिंदी)
             </label>
             <input
               id="heads-field-1"
@@ -101,18 +113,6 @@ export default function HeadsScreen() {
               value={editing.nameBn}
               onChange={(e) =>
                 setEditing({ ...editing, nameBn: e.target.value })
-              }
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="heads-field-3">
-              {Str.name.get(lang)} (English)
-            </label>
-            <input
-              id="heads-field-3"
-              value={editing.nameEn}
-              onChange={(e) =>
-                setEditing({ ...editing, nameEn: e.target.value })
               }
             />
           </div>

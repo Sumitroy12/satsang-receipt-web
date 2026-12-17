@@ -78,7 +78,7 @@ async function build(input: NewReceiptInput): Promise<ReceiptWithItems> {
         note: old.receipt.note,
         custom: old.receipt.custom,
         items: old.items.map((it) => ({
-          name: it.nameHi,
+          name: it.nameEn || it.nameHi,
           amountPaise: it.amountPaise,
         })),
       },

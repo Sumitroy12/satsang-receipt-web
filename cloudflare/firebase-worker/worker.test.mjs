@@ -16,7 +16,8 @@ function operation() { return { requestId: crypto.randomUUID(), edit: false, row
 
 test('shared login rejects invalid/expired sessions and enforces login and read limits', async () => {
   const g = gateway(); g.env.SHARED_PASSWORD = 'test-only-shared-password';
-  for (let i=0;i<10;i++) await assert.rejects(g.login('incorrect','attacker-ip'), /Incorrect staff password/);
+  // The IP limit is separate from the account lock: keep resetting the lock so only the IP limit applies.
+  for (let i=0;i<10;i++) { await assert.rejects(g.login('incorrect','attacker-ip'), /Incorrect staff password/); g.setState('admin',{fails:0}); }
   await assert.rejects(g.login('incorrect','attacker-ip'), /Too many requests/);
   const session = await g.login('test-only-shared-password','staff-ip');
   await assert.rejects(g.authorize('invalid','other-ip',false), /Please sign in/);
@@ -46,7 +47,7 @@ test('staff registration requires approval, keeps passwords hashed, and revokes 
   await assert.rejects(g.login('incorrect','bad-ip','staff@example.com'),/incorrect/);
   await assert.rejects(g.register({...registration,email:'owner@example.com'},'another-ip'),/already has an account/);
   await assert.rejects(g.register(registration,'another-ip'),/already has an account/);
-  await assert.rejects(g.register({...registration,email:'other@example.com',password:'short'},'another-ip'),/12 to 128/);
+  await assert.rejects(g.register({...registration,email:'other@example.com',password:'abc'},'another-ip'),/4 to 128/);
   await g.updateStaff({id:person.id,status:'active'},{role:'admin',isOwner:true});
   const session=await g.login(registration.password,'login-ip','staff@example.com');
   assert.equal((await g.authorize(session,'login-ip',false)).role,'staff');
@@ -55,6 +56,10 @@ test('staff registration requires approval, keeps passwords hashed, and revokes 
   assert.equal(denied.status,403,'staff cannot list or approve accounts');
   const deniedWrite=await worker.fetch(new Request('https://api.example/staff',{method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({id:person.id,status:'active'})}),env);
   assert.equal(deniedWrite.status,403);
+  const deniedConfig=await worker.fetch(new Request('https://api.example/config',{method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({kind:'settings',value:{}})}),env);
+  assert.equal(deniedConfig.status,403,'staff cannot change settings');
+  const deniedRegister=await worker.fetch(new Request('https://api.example/collections',{method:'POST',headers:{Origin:env.ALLOWED_ORIGIN,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({name:'x',mandirName:'x',mandirCode:'XX',area:'',status:'open'})}),env);
+  assert.equal(deniedRegister.status,403,'staff cannot create or manage registers');
   const admin=await g.login('administrator-secret','admin-ip','owner@example.com');
   assert.equal((await g.authorize(admin,'admin-ip',false)).role,'admin');
   await g.updateStaff({id:person.id,status:'disabled'},{role:'admin',isOwner:true});
@@ -86,6 +91,40 @@ test('owner delegates approval to admins, roles cannot be self-elevated, and dem
   assert.equal((await g.authorize(session,'admin-api',false)).role,'staff');
   assert.equal((await call({id:pending.id,status:'disabled'})).status,403,'old session loses admin privileges immediately');
   await assert.rejects(g.updateStaff({id:'admin',status:'disabled'},owner),/not found/,'owner account cannot be changed through staff endpoint');
+});
+
+test('passwords: change, lock after five wrong tries, forgot, unlock and reset', async () => {
+  const g=gateway();g.env.SHARED_PASSWORD='owner-password';g.env.FIREBASE_EMAIL='owner@example.com';
+  const owner={role:'admin',isOwner:true};
+  await g.register({name:'Staff',email:'s@example.com',password:'1234'},'r');
+  const id=(await g.staffAccounts())[0].id;
+  await g.updateStaff({id,status:'active'},owner);
+  const session=await g.login('1234','ip-1','s@example.com');
+  await assert.rejects(g.changePassword(session,{current:'nope',next:'abcd'}),/Current password/);
+  await g.changePassword(session,{current:'1234',next:'abcd'});
+  await g.login('abcd','ip-2','s@example.com');
+  for(let i=0;i<4;i++)await assert.rejects(g.login('bad','ip-3','s@example.com'),/incorrect/);
+  await assert.rejects(g.login('bad','ip-3','s@example.com'),/locked/);
+  await assert.rejects(g.login('abcd','ip-4','s@example.com'),/locked/,'right password stays locked out');
+  await g.forgot({email:'s@example.com'},'ip-5');
+  let person=(await g.staffAccounts())[0];assert.equal(person.locked,true);assert.equal(person.resetRequested,true);
+  await assert.rejects(g.updateStaff({id,action:'unlock'},{role:'staff'}),/Administrator access/);
+  await g.updateStaff({id,action:'unlock'},{role:'admin',isOwner:false});
+  await g.login('abcd','ip-6','s@example.com');
+  await g.updateStaff({id,action:'reset',password:'temp'},{role:'admin',isOwner:false});
+  await g.login('temp','ip-7','s@example.com');
+  person=(await g.staffAccounts())[0];assert.equal(person.resetRequested,false);
+  // Owner: locked by guesses, unlocked by another admin; in-app change, secret change recovers.
+  for(let i=0;i<5;i++)await assert.rejects(g.login('bad','ip-8'));
+  assert.equal((await g.staffAccounts()).find(p=>p.isOwner).locked,true);
+  await assert.rejects(g.updateStaff({id:'admin',action:'reset',password:'taken'},{role:'admin'}),/Only the owner/);
+  await g.updateStaff({id:'admin',action:'unlock'},{role:'admin'});
+  const own=await g.login('owner-password','ip-9');
+  await g.changePassword(own,{current:'owner-password',next:'new-owner'});
+  await assert.rejects(g.login('owner-password','ip-10'),/Incorrect/);
+  await g.login('new-owner','ip-11');
+  g.env.SHARED_PASSWORD='rotated-secret';
+  await g.login('rotated-secret','ip-12');
 });
 
 test('Firebase gateway and deployed-rule source: concurrency, retries, stale edits, and unauthorized access', async () => {

@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { saveField } from "../../lib/data/db";
-import { FieldDef, FieldType } from "../../lib/data/types";
+import { deleteFieldRow, saveField } from "../../lib/data/db";
+import { TEMPLATE_FIELD } from "../../lib/ui/layout";
+import { FieldDef, FieldType, fieldLabel } from "../../lib/data/types";
 import { Str } from "../../lib/ui/strings";
 import Icon from "../ui/Icon";
 import { useStore } from "../store";
@@ -55,8 +56,16 @@ export default function FieldsScreen() {
     });
   }
 
+  /** For good, as in the playground. Template fields can only be switched off. */
+  async function onDelete(id: number) {
+    if (!window.confirm("Delete this field for good? Old receipts keep what was written in it.")) return;
+    await deleteFieldRow(id);
+    await refreshFields();
+    setEditing(null);
+  }
+
   async function onSave() {
-    if (!editing || !editing.labelHi.trim()) return;
+    if (!editing || !editing.labelEn.trim()) return;
     const existing = fields.find((f) => f.id === editing.id);
     await saveField({
       id: editing.id,
@@ -84,13 +93,13 @@ export default function FieldsScreen() {
           {fields.map((f) => (
             <div key={f.id} className="head-row" style={{ cursor: "default" }}>
               <button className="head-name" onClick={() => openEdit(f)}>
-                {f.labelHi || f.labelEn}
+                {fieldLabel(f).get(lang)}
               </button>
               <button
                 className={`switch ${f.active ? "on" : ""}`}
                 role="switch"
                 aria-checked={f.active}
-                aria-label={`${f.labelHi || f.labelEn} · ${Str.active.get(lang)}`}
+                aria-label={`${fieldLabel(f).get(lang)} · ${Str.active.get(lang)}`}
                 onClick={() => toggleActive(f)}
               >
                 <span className="knob" />
@@ -112,8 +121,20 @@ export default function FieldsScreen() {
           onClose={() => setEditing(null)}
         >
           <div className="field">
+            <label htmlFor="fields-field-3">
+              {Str.name.get(lang)} (English) *
+            </label>
+            <input
+              id="fields-field-3"
+              value={editing.labelEn}
+              onChange={(e) =>
+                setEditing({ ...editing, labelEn: e.target.value })
+              }
+            />
+          </div>
+          <div className="field">
             <label htmlFor="fields-field-1">
-              {Str.name.get(lang)} (हिंदी) *
+              {Str.name.get(lang)} (हिंदी)
             </label>
             <input
               id="fields-field-1"
@@ -130,18 +151,6 @@ export default function FieldsScreen() {
               value={editing.labelBn}
               onChange={(e) =>
                 setEditing({ ...editing, labelBn: e.target.value })
-              }
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="fields-field-3">
-              {Str.name.get(lang)} (English)
-            </label>
-            <input
-              id="fields-field-3"
-              value={editing.labelEn}
-              onChange={(e) =>
-                setEditing({ ...editing, labelEn: e.target.value })
               }
             />
           </div>
@@ -214,6 +223,11 @@ export default function FieldsScreen() {
           <button className="btn btn-primary" onClick={onSave}>
             {Str.save.get(lang)}
           </button>
+          {editing.id > 0 && !(Object.values(TEMPLATE_FIELD) as number[]).includes(editing.id) && (
+            <button className="btn btn-danger" onClick={() => onDelete(editing.id)}>
+              Delete field
+            </button>
+          )}
         </Sheet>
       )}
     </>

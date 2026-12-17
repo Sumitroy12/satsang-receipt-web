@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState, createContext, useContext } from "react";
 import BotCheck from "./BotCheck";
 import Brand from "./ui/Brand";
 import Icon from "./ui/Icon";
@@ -9,6 +9,7 @@ import {
   CollectionRegister,
   gatewayRequest,
   selectCollection,
+  setCurrentUserName,
 } from "../lib/data/gateway";
 import CollectionDashboard from "./CollectionDashboard";
 import { autoDownloadTranslationModels } from "../lib/pdf/translate";
@@ -29,6 +30,9 @@ type Identity = {
   name: string;
   email: string;
 };
+/** True for administrators (and for a local, single-user build). */
+export const AdminContext = createContext(!cloudEnabled);
+export const useIsAdmin = () => useContext(AdminContext);
 export default function CloudGate({ children }: { children: React.ReactNode }) {
   const [signedIn, setSignedIn] = useState(false);
   const [register, setRegister] = useState(false);
@@ -89,6 +93,7 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
         if (active) {
           setConnected(status.driveConnected);
           setIdentity(me);
+          setCurrentUserName(me.name);
           setActiveRegister((previous) => {
             if (!previous) return null;
             const current = registers.find(
@@ -165,6 +170,28 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
       setError(e instanceof Error ? e.message : "Retry failed");
     } finally {
       setBusy(false);
+    }
+  }
+  async function forgot() {
+    setError("");
+    setNotice("");
+    if (!email.trim() || !verificationToken) {
+      setError("Enter your email and complete the verification first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await gatewayRequest<{ message: string }>("/forgot", {
+        email: email.trim(),
+        turnstileToken: verificationToken,
+      });
+      setNotice(result.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to send the request.");
+    } finally {
+      setBusy(false);
+      setVerificationToken("");
+      setVerificationReset((v) => v + 1);
     }
   }
   function switchMode() {
@@ -258,11 +285,11 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={register ? 12 : undefined}
+                    minLength={register ? 4 : undefined}
                     maxLength={register ? 128 : 200}
                     placeholder={
                       register
-                        ? "At least 12 characters"
+                        ? "At least 4 characters"
                         : "Enter your password"
                     }
                     aria-describedby={register ? "password-hint" : undefined}
@@ -278,8 +305,7 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
                 </div>
                 {register && (
                   <span className="hint" id="password-hint">
-                    Use 12 or more characters. Keep this different from your
-                    Google password.
+                    At least 4 characters. 5 wrong attempts lock the account.
                   </span>
                 )}
               </div>
@@ -321,6 +347,13 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
                 )}
               </button>
             </form>
+            {!register && (
+              <div className="auth-switch">
+                <button type="button" disabled={busy} onClick={forgot}>
+                  Forgot password?
+                </button>
+              </div>
+            )}
             <div className="auth-switch">
               {register ? "Already have an account?" : "New to the team?"}{" "}
               <button type="button" disabled={busy} onClick={switchMode}>
@@ -460,7 +493,9 @@ export default function CloudGate({ children }: { children: React.ReactNode }) {
               <strong>Closed · view only</strong>
             )}
           </div>
-          <div key={`${activeRegister.id}:${version}`}>{children}</div>
+          <AdminContext.Provider value={identity?.role === "admin"}>
+            <div key={`${activeRegister.id}:${version}`}>{children}</div>
+          </AdminContext.Provider>
         </>
       ) : (
         <CollectionDashboard

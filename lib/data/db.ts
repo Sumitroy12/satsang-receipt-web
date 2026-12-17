@@ -11,7 +11,9 @@ import {
   FieldDef,
   Receipt,
   ReceiptWithItems,
+  withTemplateFields,
 } from "./types";
+import { cleanDesigns, cleanPage } from "../ui/layout";
 import {
   cloudEnabled,
   cloudGetReceipt,
@@ -88,12 +90,13 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
     floorFy: typeof o.floorFy === "string" ? o.floorFy : "",
     floor: typeof o.floor === "number" ? o.floor : 1,
     message: text("message", d.message),
-    showPhoto: o.showPhoto !== undefined ? Boolean(o.showPhoto) : true,
+    // Settings saved before designs existed get the template's photo-less header.
+    showPhoto: o.designs !== undefined && Boolean(o.showPhoto),
     showWords: o.showWords !== undefined ? Boolean(o.showWords) : true,
     showAddress: o.showAddress !== undefined ? Boolean(o.showAddress) : true,
     showSignature:
       o.showSignature !== undefined ? Boolean(o.showSignature) : true,
-    paperA6: Boolean(o.paperA6),
+    page: cleanPage(o.page, o.paperA6),
     uiLang:
       o.languagePreferenceVersion === 1 &&
       (o.uiLang === "hi" || o.uiLang === "bn")
@@ -107,6 +110,12 @@ function settingsFromJson(o: Record<string, unknown> | null): Settings {
     signatureDataUrl:
       typeof o.signatureDataUrl === "string" ? o.signatureDataUrl : "",
     devPinHash: typeof o.devPinHash === "string" ? o.devPinHash : "",
+    designs: cleanDesigns(o.designs),
+    extraPhotos: [0, 1].map((i) => {
+      const p = Array.isArray(o.extraPhotos) ? o.extraPhotos[i] : "";
+      return typeof p === "string" && p.startsWith("data:image/") ? p : "";
+    }),
+    showInvocation: Boolean(o.showInvocation),
   };
 }
 
@@ -165,10 +174,10 @@ export async function deleteHeadRow(id: number): Promise<void> {
 // ---- Fields ----
 
 export async function listFields(): Promise<FieldDef[]> {
-  if (cloudEnabled) return gatewayRequest<FieldDef[]>("/config/fields");
+  if (cloudEnabled)
+    return withTemplateFields(await gatewayRequest<FieldDef[]>("/config/fields"));
   const db = await getDb();
-  const all = await db.getAll("fields");
-  return all.sort((a, b) => a.sort - b.sort || a.id - b.id);
+  return withTemplateFields(await db.getAll("fields"));
 }
 
 export async function saveField(f: FieldDef): Promise<number> {

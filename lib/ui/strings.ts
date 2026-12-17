@@ -6,6 +6,22 @@ import { Text3 } from "../core/lang";
 const t = (hi: string, bn: string, en: string) => new Text3(hi, bn, en);
 
 export const Str = {
+  attachReceiptHint: new Text3(
+    "PDF डाउनलोड हो गई। WhatsApp में 📎 से उसे भेजें।",
+    "PDF ডাউনলোড হয়েছে। WhatsApp-এ 📎 দিয়ে পাঠান।",
+    "PDF saved. Attach it in WhatsApp with 📎.",
+  ),
+  adminOnly: new Text3(
+    "बाकी सेटिंग्स केवल एडमिन बदल सकते हैं।",
+    "বাকি সেটিংস শুধু অ্যাডমিন বদলাতে পারেন।",
+    "Only an administrator can change the other settings.",
+  ),
+  receiptLayout: new Text3("रसीद डिज़ाइन प्लेग्राउंड", "রসিদ ডিজাইন প্লেগ্রাউন্ড", "Receipt playground"),
+  receiptLayoutHint: new Text3(
+    "जगह, रंग, लाइन, आकार और नाम बदलें",
+    "জায়গা, রং, লাইন, আকার ও নাম বদলান",
+    "Move fields, change colours, lines, sizes and names",
+  ),
   appName: t("मंदिर रसीद", "মন্দির রসিদ", "Mandir Receipt"),
   home: t("होम", "হোম", "Home"),
   receipts: t("रसीदें", "রসিদ", "Receipts"),

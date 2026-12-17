@@ -3,11 +3,20 @@
 // takes the TOP of the text box, like the Android version, so the rest of the layout code ports
 // 1:1 without rethinking coordinates.
 import { fontSpec } from "./fonts";
+import type { LineStyle } from "../ui/layout";
+import { DEFAULT_THEME, Theme } from "../ui/layout";
 
-export const INK = "#4A0F1A";
-export const ACCENT = "#861622";
-export const PAPER = "#FDF3E1";
 export const CANCEL_MARK = "rgba(163,22,26,0.33)";
+
+/** Per-field look used by Pen.field. Every key is optional; missing means the theme's. */
+export interface FieldLook {
+  /** Label and value colour. */
+  ink?: string;
+  valueBold?: boolean;
+  underline?: LineStyle;
+  underlineColor?: string;
+  underlineWidth?: number;
+}
 
 export interface Option {
   label: string;
@@ -17,13 +26,8 @@ export interface Option {
 interface TextOpts {
   bold?: boolean;
   italic?: boolean;
-  align?: "left" | "center";
+  align?: "left" | "center" | "right";
   color?: string;
-}
-
-/** Natural line height for our bundled fonts at a given size (StaticLayout's default ~1.2x). */
-function lineHeight(size: number): number {
-  return size * 1.25;
 }
 
 function wrapLines(
@@ -71,7 +75,13 @@ function wrapLines(
 }
 
 export class Pen {
-  constructor(private ctx: CanvasRenderingContext2D) {
+  /** Line spacing as a multiple of the size; the fonts' natural value is about 1.25. */
+  leading = 1.25;
+
+  constructor(
+    private ctx: CanvasRenderingContext2D,
+    private theme: Theme = DEFAULT_THEME,
+  ) {
     ctx.textBaseline = "top";
   }
 
@@ -87,7 +97,7 @@ export class Pen {
 
   height(value: string, width: number, size: number, bold = false): number {
     const lines = wrapLines(this.ctx, value, width, size, bold, false);
-    return lines.length * lineHeight(size);
+    return lines.length * size * this.leading;
   }
 
   /** Wrapped text; returns the height drawn. */
@@ -100,15 +110,15 @@ export class Pen {
     opts: TextOpts = {},
   ): number {
     if (!value) return 0;
-    const { bold = false, italic = false, align = "left", color = INK } = opts;
+    const { bold = false, italic = false, align = "left", color = this.theme.ink } = opts;
     const ctx = this.ctx;
     const lines = wrapLines(ctx, value, Math.max(width, 1), size, bold, italic);
     ctx.font = fontSpec(size, bold, italic);
     ctx.fillStyle = color;
     ctx.textAlign = align;
-    const lh = lineHeight(size);
+    const lh = size * this.leading;
     lines.forEach((line, i) => {
-      const lx = align === "center" ? x + width / 2 : x;
+      const lx = align === "center" ? x + width / 2 : align === "right" ? x + width : x;
       ctx.fillText(line, lx, top + i * lh);
     });
     ctx.textAlign = "left";
@@ -122,10 +132,10 @@ export class Pen {
     right: number,
     top: number,
     size: number,
-    opts: { bold?: boolean; italic?: boolean; oneLine?: boolean } = {},
+    opts: { bold?: boolean; italic?: boolean; oneLine?: boolean; color?: string } = {},
   ): number {
     if (!value || !value.trim()) return top;
-    const { bold = false, italic = false, oneLine = false } = opts;
+    const { bold = false, italic = false, oneLine = false, color = this.theme.accent } = opts;
     const width = right - left;
     let fitted = size;
     if (oneLine) {
@@ -139,7 +149,7 @@ export class Pen {
         bold,
         italic,
         align: "center",
-        color: ACCENT,
+        color,
       })
     );
   }
@@ -172,15 +182,23 @@ export class Pen {
     return bottom;
   }
 
-  rule(x1: number, y: number, x2: number) {
-    if (x2 <= x1) return;
+  rule(x1: number, y: number, x2: number, style = this.theme.line, color = this.theme.accent, width = this.theme.lineWidth) {
+    if (x2 <= x1 || style === "none") return;
     const ctx = this.ctx;
-    ctx.strokeStyle = ACCENT;
-    ctx.lineWidth = 2.5;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    if (style === "dashed") ctx.setLineDash([14, 9]);
+    if (style === "dotted") {
+      ctx.setLineDash([0.1, 9]);
+      ctx.lineCap = "round";
+      ctx.lineWidth += 1;
+    }
     ctx.beginPath();
     ctx.moveTo(x1, y);
     ctx.lineTo(x2, y);
     ctx.stroke();
+    ctx.restore();
   }
 
   /** "Label : value" with a ruled line under every line of the value. Returns the next top. */
@@ -192,6 +210,7 @@ export class Pen {
     top: number,
     size: number,
     italic = false,
+    look: FieldLook = {},
   ): number {
     const heading = `${label} :`;
     let valueLeft = left + this.measureText(heading, size, false, italic) + 14;
@@ -201,10 +220,10 @@ export class Pen {
       ? Math.max(...words.map((w) => this.measureText(w, size)))
       : 0;
     if (right - valueLeft < Math.max(150, longestWord)) {
-      valueTop += this.text(heading, left, top, right - left, size, { italic });
+      valueTop += this.text(heading, left, top, right - left, size, { italic, color: look.ink ?? this.theme.ink });
       valueLeft = left;
     } else {
-      this.text(heading, left, top, valueLeft - left, size, { italic });
+      this.text(heading, left, top, valueLeft - left, size, { italic, color: look.ink ?? this.theme.ink });
     }
     const lines = wrapLines(
       this.ctx,
@@ -214,14 +233,14 @@ export class Pen {
       false,
       false,
     );
-    const lh = lineHeight(size);
-    this.ctx.font = fontSpec(size);
-    this.ctx.fillStyle = INK;
+    const lh = size * this.leading;
+    this.ctx.font = fontSpec(size, look.valueBold === true);
+    this.ctx.fillStyle = look.ink ?? this.theme.ink;
     this.ctx.textAlign = "left";
     lines.forEach((line, i) => {
       const y = valueTop + i * lh;
       this.ctx.fillText(line, valueLeft, y);
-      this.rule(valueLeft, y + lh, right);
+      this.rule(valueLeft, y + size * 1.25, right, look.underline ?? this.theme.line, look.underlineColor ?? this.theme.accent, look.underlineWidth || this.theme.lineWidth);
     });
     return valueTop + lines.length * lh + size * 0.45;
   }
@@ -255,7 +274,7 @@ export class Pen {
       });
       const boxTop = y + (Math.min(h, size * 1.4) - side) / 2;
       const ctx = this.ctx;
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = this.theme.accent;
       ctx.lineWidth = 2.5;
       ctx.strokeRect(x, boxTop, side, side);
       if (option.ticked) {

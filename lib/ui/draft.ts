@@ -142,7 +142,7 @@ export function splitCustom(saved: CustomValue[], fields: FieldDef[]): { extras:
   const kept: CustomValue[] = [];
   const active = fields.filter((f) => f.active);
   for (const value of saved) {
-    const field = active.find((f) => f.id === value.fieldId) ?? active.find((f) => f.labelHi === value.label.hi);
+    const field = active.find((f) => f.id === value.fieldId) ?? active.find((f) => f.labelEn === value.label.en && f.labelHi === value.label.hi);
     if (field && extras[field.id] === undefined) extras[field.id] = value.value;
     else kept.push(value);
   }

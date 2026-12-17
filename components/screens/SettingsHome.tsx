@@ -9,6 +9,8 @@ import {
 } from "../../lib/data/backup";
 import { downloadFile } from "../../lib/share/sharing";
 import TranslationPacks from "../TranslationPacks";
+import ChangePassword from "../ChangePassword";
+import { useIsAdmin } from "../CloudGate";
 import { checkDevPin, sha256 } from "../../lib/ui/devPin";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
@@ -28,6 +30,7 @@ export default function SettingsHome() {
     setBusy,
   } = useStore();
   const lang = settings.uiLang;
+  const isAdmin = useIsAdmin();
   const restoreInput = useRef<HTMLInputElement>(null);
   const [pinPrompt, setPinPrompt] = useState(false);
   const [pin, setPin] = useState("");
@@ -102,6 +105,18 @@ export default function SettingsHome() {
     );
   }
 
+  if (!isAdmin)
+    return (
+      <>
+        <SimpleHeader title={Str.settings.get(lang)} />
+        <div className="screen-body">
+          <p className="hint">{Str.adminOnly.get(lang)}</p>
+          <ChangePassword />
+          <TranslationPacks />
+        </div>
+      </>
+    );
+
   return (
     <>
       <SimpleHeader title={Str.settings.get(lang)} />
@@ -129,6 +144,12 @@ export default function SettingsHome() {
             icon="print"
             label={Str.mandirDesign.get(lang)}
             onClick={() => go({ kind: "design" })}
+          />
+          <NavRow
+            icon="receipt"
+            label={Str.receiptLayout.get(lang)}
+            hint={Str.receiptLayoutHint.get(lang)}
+            onClick={() => go({ kind: "layout" })}
           />
           <NavRow
             icon="receipt"
@@ -279,6 +300,7 @@ export default function SettingsHome() {
           </Sheet>
         )}
 
+        <ChangePassword />
         <TranslationPacks />
       </div>
     </>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { LANGS, LangCode, langLabel } from "../../lib/core/lang";
 import { Str } from "../../lib/ui/strings";
 import { useStore } from "../store";
+import { Designs, resolveDesign } from "../../lib/ui/layout";
 import SimpleHeader from "../ui/SimpleHeader";
 import TemplePhotoSettings from "../TemplePhotoSettings";
 import { currentCollection } from "../../lib/data/gateway";
@@ -37,6 +38,16 @@ async function signatureImage(file: File): Promise<string> {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Shows or hides the mandir photo in the English design and in every language that has its own. */
+function withPhoto(designs: Designs, show: boolean): Designs {
+  const next: Designs = { ...designs, en: resolveDesign(designs, "en") };
+  for (const l of LANGS) {
+    const own = next[l];
+    if (own) next[l] = { ...own, photos: own.photos.map((p) => (p.id === 0 ? { ...p, show } : p)) };
+  }
+  return next;
 }
 
 export default function DesignScreen({
@@ -205,9 +216,15 @@ export default function DesignScreen({
         </div>
 
         <Toggle
+          label="Greeting and Thakur line at the top"
+          value={settings.showInvocation}
+          onChange={(v) => updateSettings((s) => ({ ...s, showInvocation: v }))}
+        />
+        {/* The same switch as the playground's photo, for every language. */}
+        <Toggle
           label={Str.showPhoto.get(lang)}
-          value={settings.showPhoto}
-          onChange={(v) => updateSettings((s) => ({ ...s, showPhoto: v }))}
+          value={resolveDesign(settings.designs, "en").photos.some((p) => p.id === 0 && p.show)}
+          onChange={(show) => updateSettings((s) => ({ ...s, designs: withPhoto(s.designs, show) }))}
         />
         <Toggle
           label={Str.showWords.get(lang)}
@@ -228,7 +245,7 @@ export default function DesignScreen({
         {firstRun && (
           <button
             className="btn btn-primary"
-            disabled={!settings.mandirName.hi.trim()}
+            disabled={!settings.mandirName.en.trim()}
             onClick={() => {
               updateSettings((s) => ({ ...s, setupDone: true }));
               tab({ kind: "home" });

@@ -15,9 +15,12 @@ import SettingsHome from "./screens/SettingsHome";
 import HeadsScreen from "./screens/Heads";
 import FieldsScreen from "./screens/Fields";
 import DesignScreen from "./screens/Design";
+import LayoutEditor from "./screens/LayoutEditor";
+import { useIsAdmin } from "./CloudGate";
 
 function Router() {
   const { ready, settings, screen } = useStore();
+  const isAdmin = useIsAdmin();
   if (!ready) {
     return (
       <div className="screen-body" style={{ alignItems: "center", justifyContent: "center" }}>
@@ -25,9 +28,12 @@ function Router() {
       </div>
     );
   }
-  if (!settings.setupDone) {
+  if (!settings.setupDone && isAdmin) {
     return <DesignScreen firstRun />;
   }
+  // Everything that changes the shared setup is for administrators (the server enforces it too).
+  if (!isAdmin && ["heads", "fields", "design", "layout"].includes(screen.kind))
+    return <SettingsHome />;
   switch (screen.kind) {
     case "home":
       return <Home />;
@@ -51,6 +57,8 @@ function Router() {
       return <FieldsScreen />;
     case "design":
       return <DesignScreen />;
+    case "layout":
+      return <LayoutEditor />;
   }
 }
 
