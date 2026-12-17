@@ -15,7 +15,7 @@ import {
   ReceiptStatus,
   ReceiptWithItems,
 } from "./types";
-import { cloudEnabled, cloudSave } from "./cloud";
+import { cloudEnabled, cloudSave, cloudSetReceiptDeleted } from "./cloud";
 import { currentCollection } from "./gateway";
 
 function epochDay(d: Date): number {
@@ -199,6 +199,12 @@ export async function cancelReceipt(id: number, reason: string): Promise<void> {
 }
 
 /** Phone is the only thing that may be corrected after saving. A new number means "not sent yet". */
+/** Administrators only. A deleted receipt is hidden from staff and kept, and an administrator can restore it. */
+export async function setReceiptDeleted(id: number, deleted: boolean): Promise<void> {
+  if (cloudEnabled) return cloudSetReceiptDeleted(id, deleted);
+  await change(id, (r) => ({ ...r, deletedAt: deleted ? new Date().toISOString() : null }));
+}
+
 export async function changePhone(
   id: number,
   phone: string | null,

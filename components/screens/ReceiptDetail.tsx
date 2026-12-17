@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
-import { LANGS, langLabel } from "../../lib/core/lang";
+import { LANGS, LangCode, Text3, langLabel } from "../../lib/core/lang";
 import { normalizePhone } from "../../lib/core/phone";
-import { cancelReceipt, changeLang, changePhone } from "../../lib/data/repo";
+import { cancelReceipt, changeLang, changePhone, setReceiptDeleted } from "../../lib/data/repo";
+import { useIsAdmin } from "../CloudGate";
 import { buildReceiptPdf } from "../../lib/pdf/buildReceiptPdf";
 import {
   buildMessage,
@@ -36,6 +37,9 @@ export default function ReceiptDetail({ id }: { id: number }) {
   const closed = currentCollection()?.status === "closed";
   const data = receipts.find((r) => r.receipt.id === id);
   const [sheet, setSheet] = useState<"cancel" | "phone" | null>(null);
+  // The WhatsApp text language: Hindi unless changed here; it does not follow the receipt language.
+  const [msgLang, setMsgLang] = useState<LangCode>("hi");
+  const isAdmin = useIsAdmin();
   const [reason, setReason] = useState("");
   const [newPhone, setNewPhone] = useState("");
 
@@ -65,7 +69,7 @@ export default function ReceiptDetail({ id }: { id: number }) {
     setBusy(true);
     try {
       const pdfBlob = await withPdf(false);
-      const text = buildMessage(r, settings);
+      const text = buildMessage(r, settings, msgLang);
       const fileName = `${r.receiptNo.replace(/\//g, "-")}-${r.lang}.pdf`;
       const file = new File([pdfBlob], fileName, { type: "application/pdf" });
       if (r.phone) {
@@ -107,6 +111,18 @@ export default function ReceiptDetail({ id }: { id: number }) {
       window.open(url, "_blank");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleDeleted() {
+    const deleted = !r.deletedAt;
+    if (deleted && !window.confirm(Str.confirmDeleteReceipt.get(lang))) return;
+    try {
+      await setReceiptDeleted(id, deleted);
+      await refreshReceipts();
+    } catch (e) {
+      console.error(e);
+      setMessage(e instanceof Error ? new Text3(e.message) : Str.failed);
     }
   }
 
@@ -159,7 +175,9 @@ export default function ReceiptDetail({ id }: { id: number }) {
                 className={`meta ${r.status === "CANCELLED" ? "status-cancelled" : r.sendState === "SENT_CONFIRMED" ? "status-sent" : "status-pending"}`}
               >
                 <span className="status-dot" />
-                {r.status === "CANCELLED"
+                {r.deletedAt
+                  ? Str.deletedReceipt.get(lang)
+                  : r.status === "CANCELLED"
                   ? Str.cancelled.get(lang)
                   : (r.sendState === "SENT_CONFIRMED"
                       ? Str.sent
@@ -191,6 +209,23 @@ export default function ReceiptDetail({ id }: { id: number }) {
           </div>
         </div>
 
+        {r.status === "ACTIVE" && !closed && (
+          <div className="field">
+            <label>{Str.messageLanguage.get(lang)}</label>
+            <div className="chip-row">
+              {LANGS.map((l) => (
+                <button
+                  key={l}
+                  className={`chip ${msgLang === l ? "chip-active" : ""}`}
+                  aria-pressed={msgLang === l}
+                  onClick={() => setMsgLang(l)}
+                >
+                  {langLabel(l)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {r.status === "ACTIVE" && !closed && (
           <button className="btn btn-primary" disabled={busy} onClick={send}>
             {busy ? (
@@ -246,7 +281,13 @@ export default function ReceiptDetail({ id }: { id: number }) {
             {Str.changeNumber.get(lang)}
           </button>
         )}
-        {r.status === "ACTIVE" && !closed && (
+        {isAdmin && (
+          <button className="btn btn-danger" onClick={toggleDeleted}>
+            <Icon name="cancel" size={17} />
+            {(r.deletedAt ? Str.restoreReceipt : Str.deleteReceipt).get(lang)}
+          </button>
+        )}
+        {r.status === "ACTIVE" && !r.deletedAt && !closed && (
           <button className="btn btn-danger" onClick={() => setSheet("cancel")}>
             <Icon name="cancel" size={17} />
             {Str.cancelReceipt.get(lang)}

@@ -216,3 +216,26 @@ test('collection separation, central mandir codes, closed registers and atomic n
   const catalog=await worker.fetch(new Request('https://api.example/collections',{headers}),env);
   assert.equal(catalog.status,200);assert.ok((await catalog.json()).length>=3);
 });
+
+test('receipt delete is admin-only: staff get removed ids and never deleted receipt data', async () => {
+  const enc = (v) => v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v };
+  const doc = (row) => ({ found: { name: 'x', fields: Object.fromEntries(Object.entries(row).map(([k, v]) => [k, enc(v)])) }, document: { fields: Object.fromEntries(Object.entries(row).map(([k, v]) => [k, enc(v)])) } });
+  const live = { receipt: { id: 1, collectionId: 'main', donorName: 'Live', cloudRevision: 1, deletedAt: null, updatedAt: '2026-12-17T00:00:01.000Z' }, items: [] };
+  const gone = { receipt: { id: 2, collectionId: 'main', donorName: 'Gone', cloudRevision: 2, deletedAt: '2026-12-17T00:00:02.000Z', deletedBy: 'Administrator' }, items: [] };
+  const g = gateway();
+  g.api = async (suffix) => {
+    if (suffix === ':runQuery') return [doc(live), doc(gone)];
+    if (suffix === '/collections/main') return null;
+    return null;
+  };
+  const staff = await g.list(null, 'main', false);
+  assert.deepEqual(staff.rows.map(r => r.receipt.id), [1], 'staff must not see the deleted receipt');
+  assert.deepEqual(staff.removed, [2], 'staff device must be told to drop the deleted id');
+  assert.equal(JSON.stringify(staff).includes('Gone'), false, 'deleted donor data must not reach staff');
+  const admin = await g.list(null, 'main', true);
+  assert.deepEqual(admin.rows.map(r => r.receipt.id).sort(), [1, 2], 'administrators see deleted receipts');
+  assert.deepEqual(admin.removed, []);
+  g.api = async (suffix) => (suffix.startsWith('/receipts/2') ? { fields: doc(gone).document.fields } : null);
+  assert.equal(await g.receipt(2, 'main', false), null, 'staff cannot open a deleted receipt');
+  assert.equal((await g.receipt(2, 'main', true)).receipt.deletedAt, gone.receipt.deletedAt, 'administrators can open it');
+});

@@ -14,8 +14,8 @@ const defaultMessage = {
   en: "Joyguru, {name}, ₹{amount} offering received. Receipt no. {no}, date {date}. Received by {collector}, Joy Guru. - {mandir}",
 } as const;
 
-export function buildMessage(receipt: Receipt, settings: Settings): string {
-  const lang = receipt.lang;
+/** The WhatsApp text in the chosen message language; it does not have to match the receipt's language. */
+export function buildMessage(receipt: Receipt, settings: Settings, lang: Receipt["lang"] = "hi"): string {
   const template = settings.message.exact(lang) || defaultMessage[lang];
   const date = new Date(receipt.epochDay * 86_400_000);
   const values: Record<string, string> = {

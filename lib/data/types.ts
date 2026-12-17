@@ -115,6 +115,9 @@ export interface Receipt {
   note: string;
   status: ReceiptStatus;
   cancelReason: string;
+  /** Set by an administrator; staff never receive a deleted receipt. */
+  deletedAt?: string | null;
+  deletedBy?: string;
   sendState: SendState;
   createdAt: number;
   sentAt: number | null;

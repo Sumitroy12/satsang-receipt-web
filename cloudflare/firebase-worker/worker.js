@@ -212,11 +212,12 @@ export class FirebaseGateway extends DurableObject {
     if(response.status===404 && body===undefined)return null; if(!response.ok){const e=await response.json().catch(()=>({})); if(e.error?.status==='ABORTED'||e.error?.status==='FAILED_PRECONDITION')throw new ApiError(409,'Transaction conflict'); throw new ApiError(503,'Database request failed');}
     return response.json();
   }
-  async receipt(id,collectionId='main'){
+  async receipt(id,collectionId='main',admin=false){
     await this.collection(collectionId);
     const data=await this.api('/receipts/'+id);if(!data)return null;
     const row=decodeFields(data.fields);
     if((row.receipt.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
+    if(row.receipt.deletedAt&&!admin)return null;
     return this.exposeRow(row,collectionId);
   }
   exposeRow(row,collectionId){
@@ -319,7 +320,7 @@ export class FirebaseGateway extends DurableObject {
       return {id};
     });
   }
-  async list(since,collectionId='main'){
+  async list(since,collectionId='main',admin=false){
     await this.collection(collectionId);
     const q={from:[{collectionId:'receipts'}],orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}]};
     if(since){if(!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since)||!Number.isFinite(Date.parse(since)))throw new ApiError(400,'Invalid sync cursor'); q.where={fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',value:{timestampValue:since}}};}
@@ -328,9 +329,11 @@ export class FirebaseGateway extends DurableObject {
       delete q.orderBy;
     }
     const results=await this.api(':runQuery',{structuredQuery:q});
-    let cursor=since||null;const rows=[];
-    for(const result of results){if(!result.document)continue; const data=decodeFields(result.document.fields);if(!cursor||data.updatedAt>cursor)cursor=data.updatedAt;if((data.receipt.collectionId||'main')===collectionId)rows.push(this.exposeRow(data,collectionId));}
-    return {rows,cursor};
+    let cursor=since||null;const rows=[],removed=[];
+    for(const result of results){if(!result.document)continue; const data=decodeFields(result.document.fields);if(!cursor||data.updatedAt>cursor)cursor=data.updatedAt;if((data.receipt.collectionId||'main')!==collectionId)continue;
+      if(data.receipt.deletedAt&&!admin){removed.push(data.receipt.id);continue;}
+      rows.push(this.exposeRow(data,collectionId));}
+    return {rows,cursor,removed};
   }
   async enqueue(task){
     if(this.queuedSaves>=50)throw new ApiError(429,'The register is busy. Please retry this save shortly.');
@@ -340,6 +343,25 @@ export class FirebaseGateway extends DurableObject {
     return result;
   }
   async save(body,collectionId='main'){return this.enqueue(()=>this.commitReceipt(body,collectionId));}
+  async setDeleted(id,deleted,collectionId='main',actor='Administrator'){return this.enqueue(()=>this.commitDeleted(id,deleted,collectionId,actor));}
+  async commitDeleted(id,deleted,collectionId,actor){
+    await this.collection(collectionId);
+    for(let attempt=0;attempt<5;attempt++){
+      const started=await this.api(':beginTransaction',{options:{readWrite:{}}});const transaction=started.transaction;
+      try{
+        const name=this.base()+'/receipts/'+id;
+        const records=await this.api(':batchGet',{documents:[name],transaction});
+        const found=records.find(r=>r.found);if(!found)throw new ApiError(404,'Receipt not found');
+        const row=decodeFields(found.found.fields);
+        if((row.receipt.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
+        if(Boolean(row.receipt.deletedAt)===deleted)throw new ApiError(409,deleted?'Receipt is already deleted':'Receipt is not deleted');
+        row.receipt={...row.receipt,deletedAt:deleted?new Date().toISOString():null,deletedBy:deleted?actor:'',cloudRevision:row.receipt.cloudRevision+1};
+        await this.api(':commit',{transaction,writes:[{update:{name,fields:encodeFields(row)},updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]}]});
+        return {state:'saved',data:this.exposeRow(row,collectionId)};
+      }catch(e){await this.api(':rollback',{transaction}).catch(()=>{}); if(e.message==='Transaction conflict'&&attempt<4)continue;throw e;}
+    }
+    throw new ApiError(503,'Please retry this change');
+  }
   async commitReceipt(body,collectionId='main'){
     const collection=await this.collection(collectionId);
     if(typeof body?.requestId!=='string'||!/^[a-zA-Z0-9-]{20,100}$/.test(body.requestId))throw new ApiError(400,'Invalid save request');
@@ -360,7 +382,7 @@ export class FirebaseGateway extends DurableObject {
           const oldRow=docs.get(names[2]);if(!oldRow)throw new ApiError(404,'Receipt not found');const old=oldRow.receipt;
           if((old.collectionId||'main')!==collectionId)throw new ApiError(404,'Receipt not found in this register');
           if(old.cloudRevision!==r.cloudRevision)throw new ApiError(409,'Receipt changed on another device. Refresh and reopen it.');
-          if(old.status!=='ACTIVE'||old.fy!==fy)throw new ApiError(409,'This receipt cannot be changed');
+          if(old.status!=='ACTIVE'||old.fy!==fy||old.deletedAt)throw new ApiError(409,'This receipt cannot be changed');
           Object.assign(r,{id:old.id,fy:old.fy,seq:old.seq,receiptNo:old.receiptNo,createdAt:old.createdAt,cloudRevision:old.cloudRevision+1,editedAt:now,history:[...old.history,{at:now,epochDay:old.epochDay,donorName:old.donorName,phone:old.phone||'',address:old.address,amountPaise:old.amountPaise,payMode:old.payMode,refNo:old.refNo,note:old.note,custom:old.custom,items:oldRow.items.map(i=>({name:i.nameEn||i.nameHi,amountPaise:i.amountPaise}))}]});
           Object.assign(r,{mandirCode:old.mandirCode||collection.mandirCode||'SR',mandirSequence:old.mandirSequence||old.seq,mandirReceiptNo:old.mandirReceiptNo||old.receiptNo,mandirNumberKey:old.mandirNumberKey||((old.mandirCode||'SR')+'/'+fy+'/'+String(old.mandirSequence||old.seq).padStart(12,'0'))});
         }else{
@@ -415,7 +437,7 @@ export default {
         }else{
           const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');
           const identity=await gateway.authorize(token,ip,request.method==='POST');
-          const scoped=url.pathname.match(/^\/collections\/([a-zA-Z0-9-]{1,80})(\/(?:config|receipts)(?:\/[^/]+)?)$/);
+          const scoped=url.pathname.match(/^\/collections\/([a-zA-Z0-9-]{1,80})(\/(?:config|receipts)(?:\/[^/]+){0,2})$/);
           const collectionId=scoped?scoped[1]:'main',path=scoped?scoped[2]:url.pathname;
           if(scoped)await gateway.collection(collectionId);
           if(url.pathname==='/me'&&request.method==='GET')response=reply(identity);
@@ -436,8 +458,13 @@ export default {
             if(identity.role!=='admin')throw new ApiError(403,'Only the administrator can change mandir settings');
             response=reply(await gateway.saveConfig(await jsonBody(request),collectionId));
           }
-          else if(path==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since'),collectionId));
-          else if(/^\/receipts\/\d+$/.test(path)&&request.method==='GET')response=reply(await gateway.receipt(path.split('/')[2],collectionId));
+          else if(path==='/receipts'&&request.method==='GET')response=reply(await gateway.list(url.searchParams.get('since'),collectionId,identity.role==='admin'));
+          else if(/^\/receipts\/\d+$/.test(path)&&request.method==='GET')response=reply(await gateway.receipt(path.split('/')[2],collectionId,identity.role==='admin'));
+          else if(/^\/receipts\/\d+\/(delete|restore)$/.test(path)&&request.method==='POST'){
+            if(identity.role!=='admin')throw new ApiError(403,'Only the administrator can delete or restore receipts');
+            const parts=path.split('/');
+            response=reply(await gateway.setDeleted(parts[2],parts[3]==='delete',collectionId,identity.name||'Administrator'));
+          }
           else if(path==='/receipts'&&request.method==='POST')response=reply(await gateway.save(await jsonBody(request),collectionId));
           else throw new ApiError(404,'Not found');
         }

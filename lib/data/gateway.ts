@@ -111,8 +111,11 @@ export async function gatewayReceipts() {
   const result = await gatewayRequest<{
     rows: ReceiptWithItems[];
     cursor: string | null;
+    removed?: number[];
   }>(path);
   for (const row of result.rows) cache.rows.set(row.receipt.id, row);
+  // Staff get only the ids of receipts an administrator deleted, never their contents.
+  for (const id of result.removed ?? []) cache.rows.delete(id);
   cache.cursor = result.cursor;
   return [...cache.rows.values()].sort((a, b) => b.receipt.id - a.receipt.id);
 }

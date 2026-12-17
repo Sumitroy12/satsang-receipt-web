@@ -18,6 +18,10 @@ export function watchCloudSession(update: () => void) {
   window.addEventListener("cloud-session", update);
   return () => window.removeEventListener("cloud-session", update);
 }
+/** Administrators only: hides a receipt from staff (or shows it again). The server refuses other users. */
+export async function cloudSetReceiptDeleted(id: number, deleted: boolean): Promise<void> {
+  await gatewayRequest("/receipts/" + id + (deleted ? "/delete" : "/restore"), {});
+}
 export async function cloudGetReceipt(
   id: number,
 ): Promise<ReceiptWithItems | undefined> {
